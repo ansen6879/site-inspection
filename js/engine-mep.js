@@ -506,8 +506,157 @@
     return result(items, {}, fig);
   }
 
+  // ---------- 出口標示燈、避難方向指示燈（消防標準第 146～146-7、154～156 條）----------
+  // 是非欄位：true／false／null（未回答，判「待輸入」不當作符合）。標示面縱向尺度 h 以 cm 輸入，計算有效範圍時換成 m。
+  // 2026-11-24 依 Codex adversarial review 修正：負值、排除條件與能見度不預設、未四捨五入比較、光度與緊急電源必填、
+  //   第 146-5 條第 3 款閃滅／音聲限主要出入口且不受走廊但書免除、補設方向燈、合法減光消燈。
+  function exitSign(i0) {
+    var items = [], B = '消防標準', i = Object.assign({}, i0), neg = [];
+    ['h', 'D', 'cd', 'lux', 'batt', 'walk'].forEach(function (k) { if (isNum(i[k]) && i[k] < 0) { neg.push(k); i[k] = NaN; } });
+    if (neg.length) items.push(mk({ key: 'neg', label: '輸入值不得為負', status: 'na', unit: '', note: '距離、尺度、光度、照度、時間不得為負值，請重新量測輸入' }));
+    function yes(key, label, v, basis, note, okText) { return boolItem(key, label, v === true ? true : v === false ? false : null, basis, note || '', v === true ? '是' : v === false ? '否' : '—', okText || '是'); }
+    function u(it, unit) { it.unit = unit; it.tolNote = NO_TOL; return it; }
+    if (i.mode === 'exempt') {
+      // 第 146 條第 1 款：須明確非地下建築物、地下層或無開口樓層，且居室任一點易於觀察識別主要出入口
+      var w = i.walk, fig = { mode: 'exempt', walk: w, lim: [] };
+      // 所在樓層未答：避難層與其他樓層門檻都比，結果不同才列待確認
+      var floors = i.floor === 'evac' ? [0] : i.floor === 'other' ? [1] : [0, 1];
+      var cond = i.under === true || i.see === false ? false : i.under === false && i.see === true ? true : null;
+      items.push(boolItem('under', '非位於地下建築物、地下層或無開口樓層', i.under === true ? false : i.under === false ? true : null, B + '第 146 條第 1 款但書', '位於此類處所者不適用第 1 款步行距離免設', i.under === true ? '位於' : i.under === false ? '非位於' : '—', '非位於'));
+      if (i.under !== true) items.push(yes('see', '自居室任一點易於觀察識別主要出入口', i.see, B + '第 146 條第 1 款'));
+      [['exit', '得免設出口標示燈', '（一）'], ['dir', '得免設避難方向指示燈', '（二）'], ['sign', '得免設避難指標', '（三）']].forEach(function (x) {
+        var sts = floors.map(function (fl) { var L = M.EXIT_EXEMPT[x[0]][fl]; return cond === false ? 'fail' : !isNum(w) ? 'na' : w > L + EPS ? 'fail' : cond === true ? 'pass' : 'na'; });
+        var st = sts.every(function (z) { return z === sts[0]; }) ? sts[0] : 'na';
+        var lim = floors.length === 1 ? M.EXIT_EXEMPT[x[0]][floors[0]] : Math.min(M.EXIT_EXEMPT[x[0]][0], M.EXIT_EXEMPT[x[0]][1]);
+        items.push(mk({ key: x[0], label: x[1], measured: w, required: floors.length === 1 ? lim : M.EXIT_EXEMPT[x[0]][0] === M.EXIT_EXEMPT[x[0]][1] ? lim : M.EXIT_EXEMPT[x[0]][1] + '～' + M.EXIT_EXEMPT[x[0]][0] + ' m（請選擇所在樓層）', op: '≤', unit: 'm', status: st, tolNote: NO_TOL,
+          basis: B + '第 146 條第 1 款' + x[2] + (x[0] === 'sign' ? '（30m）' : '（避難層 ' + M.EXIT_EXEMPT[x[0]][0] + 'm、其他樓層 ' + M.EXIT_EXEMPT[x[0]][1] + 'm）'),
+          note: '不合格＝不符第 1 款免設條件（仍可依第 2～4 款檢討）' }));
+        var L0 = M.EXIT_EXEMPT[x[0]][0], L1 = M.EXIT_EXEMPT[x[0]][1];
+        fig.lim.push({ label: x[1].replace('得免設', ''), lim: lim, st: st, text: floors.length === 1 || L0 === L1 ? lim + ' m' : L1 + '～' + L0 + ' m（樓層待確認）' });
+      });
+      items.push(infoItem('main', '主要出入口', '避難層指通往戶外之出入口，設有排煙室者為該室之出入口；避難層以外之樓層指通往直通樓梯之出入口，設有排煙室者為該室之出入口', B + '第 146 條第 2 項'));
+      items.push(infoItem('other', '其他免設情形', '居室出入口易於識別且樓地板面積符合用途別上限（100／200／400m²）或供集合住宅使用（第 2 款）；通往主要出入口之走廊或通道之出入口設探測器連動自動關閉裝置之防火門，並設避難指標及緊急照明設備確保該指標明顯易見者，得免設出口標示燈（第 3 款）；樓梯或坡道設緊急照明設備及供確認避難方向之樓層標示，得免設避難方向指示燈（第 4 款）', B + '第 146 條第 1 項第 2～4 款'));
+      return result(items, {}, fig);
+    }
+    var kind = i.kind, K = M.EXIT_KINDS.filter(function (x) { return x.id === kind; })[0];
+    if (!K) throw new Error('請選擇燈具種類');
+    var graded = kind === 'exit' || kind === 'dir', grade = null, allow = null, tbl = null, kh = null, hM = isNum(i.h) ? i.h / 100 : NaN;
+    var f = { mode: 'check', kind: kind, D: i.D };
+    if (graded) {
+      grade = M.exitGrade(i.h);
+      items.push(mk({ key: 'grade', label: '標示面縱向尺度（等級）', measured: i.h, required: 10, op: '≥', unit: 'cm', tolNote: NO_TOL,
+        status: grade === null ? 'na' : grade ? 'pass' : 'fail', basis: B + '第 146-1 條',
+        note: grade ? grade + ' 級（' + (grade === 'A' ? '0.4m 以上' : grade === 'B' ? '0.2m 以上未滿 0.4m' : '0.1m 以上未滿 0.2m') + '）' : grade === '' ? '未滿 0.1m，不屬 A、B、C 任一級' : '請輸入標示面縱向尺度' }));
+      // 第 146-1 條光度：確定等級後必須確認（留白＝待輸入）
+      if (grade) {
+        var cdI = u(minItem('cd', '標示面光度（' + grade + ' 級）', i.cd, M.EXIT_CD[kind][grade], 0, B + '第 146-1 條', ''), 'cd');
+        if (!isNum(i.cd)) cdI.note = '請依銘牌或認可資料輸入光度';
+        items.push(cdI);
+      }
+      // 有效範圍（第 146-2 條）：二款之一 → 取較大值；不易看清或識別者為 10m。以未四捨五入的 kh 比較，只在顯示時取兩位
+      // 有無方向符號、有無不易看清情形未回答時：所有可能值都合格才判合格、都不合格才判不合格，其餘待確認
+      // C 級表值不分有無方向符號，但 D＝kh 的 k 值仍分（150／100）
+      var arrowOpts = kind !== 'exit' ? [false] : i.arrow === true ? [true] : i.arrow === false ? [false] : [false, true];
+      var hardOpts = i.hard === true ? [true] : i.hard === false ? [false] : [false, true];
+      var allowOf = function (ar, hd) { var t = M.EXIT_RANGE[kind][grade][ar ? 1 : 0], k = M.exitK(kind, ar) * hM; return { t: t, k: k, a: hd ? M.EXIT_HARD : Math.max(t, k) }; };
+      var rngSt = 'na', lims = [];
+      if (grade) {
+        arrowOpts.forEach(function (ar) { hardOpts.forEach(function (hd) { lims.push(allowOf(ar, hd).a); }); });
+        var main = allowOf(arrowOpts.length === 1 && arrowOpts[0], hardOpts.length === 1 && hardOpts[0]);
+        tbl = main.t; kh = main.k; allow = main.a;
+        if (isNum(i.D)) rngSt = lims.every(function (a) { return i.D <= a + EPS; }) ? 'pass' : lims.every(function (a) { return i.D > a + EPS; }) ? 'fail' : 'na';
+      }
+      var lo = lims.length ? Math.min.apply(null, lims) : NaN, hi = lims.length ? Math.max.apply(null, lims) : NaN, undet = lims.length > 1 && hi - lo > EPS;
+      var rng = mk({ key: 'range', label: '至該燈步行距離（有效範圍）', measured: i.D, required: !isNum(allow) ? NaN : undet ? r2(lo) + '～' + r2(hi) + ' m（條件待確認）' : r2(allow), op: '≤', unit: 'm', status: rngSt, tolNote: NO_TOL,
+        basis: B + '第 146-2 條' + (i.hard === true ? '但書（不易看清或識別：10m）' : undet ? '（依有無避難方向符號、有無不易看清情形，上限為 ' + r2(lo) + '～' + r2(hi) + 'm；確認後顯示表值與 D＝kh）' : '（第 1 款表 ' + (isNum(tbl) ? tbl + 'm' : '—') + '、第 2 款 D＝kh ' + (isNum(kh) ? r2(kh) + 'm' : '—') + '，取較大者）'),
+        note: '有效範圍內最遠點至該燈之步行距離' });
+      if (arrowOpts.length > 1) rng.note += '；請選擇有無避難方向符號';
+      if (hardOpts.length > 1) rng.note += '；請確認有無不易看清或識別情形';
+      items.push(rng);
+      f.allow = undet ? lo : allow; f.allowHi = undet ? hi : null; f.tbl = undet ? null : tbl; f.kh = undet ? null : kh; f.grade = grade;
+      // 第 146-5 條
+      var place = i.place || '';
+      if (!place) items.push(mk({ key: 'place', label: '設置場所（第 146-5 條）', status: 'na', unit: '', basis: B + '第 146-5 條', note: '請選擇是否屬第 146-5 條所列場所' }));
+      else if (place !== 'no') {
+        // (1) 等級與光度：設於走廊且有效範圍內各部分容易識別者（但書）不在此限
+        if (i.easy === true) items.push(infoItem('easy', '第 146-5 條但書', '設於走廊，其有效範圍內各部分容易識別該燈者，不受 A、B 級及光度限制', B + '第 146-5 條第 1 項但書'));
+        else {
+          var gOk = grade ? grade !== 'C' : grade === '' ? false : null, sub = [];
+          sub.push(boolItem('gradeAB', '應使用 A 級或 B 級', gOk, B + '第 146-5 條第 1 項', '', grade ? grade + ' 級' : '—', 'A 或 B 級'));
+          if (kind === 'exit') {
+            var cdOk = isNum(i.cd) ? i.cd >= 20 - EPS : null, lumOk = i.flash === true ? true : cdOk === true ? true : cdOk === false && i.flash === false ? false : null;
+            sub.push(boolItem('lum5', '標示面光度 20cd 以上或具閃滅功能', lumOk, B + '第 146-5 條第 1 項', lumOk === null ? (isNum(i.cd) ? '光度未達 20cd，請確認有無閃滅功能' : '請輸入光度或確認有無閃滅功能') : '', (isNum(i.cd) ? i.cd + ' cd' : '—') + (i.flash === true ? '、具閃滅' : ''), '≥ 20 cd 或閃滅'));
+          } else sub.push(u(minItem('lum5', '標示面光度（第 146-5 條）', i.cd, 25, 0, B + '第 146-5 條第 1 項', ''), 'cd'));
+          // 但書未確認：不符者暫列待確認（符合者不受影響）
+          if (i.easy !== false) sub.forEach(function (x) { if (x.status === 'fail') { x.status = 'na'; x.note = (x.note ? x.note + '；' : '') + '請確認是否設於走廊且有效範圍內各部分容易識別（但書）'; } });
+          items = items.concat(sub);
+        }
+        // (2) 第 3 款：主要出入口之出口標示燈應具閃滅或音聲引導（消防署刊物亦以主要出入口為對象；是否受走廊但書免除未見函釋，從嚴不免除）
+        if (kind === 'exit') {
+          var hasFl = i.flash === true || i.voice === true;
+          if (place === 'p3') {
+            if (i.mainEntry === false) items.push(infoItem('flashReq', '閃滅或音聲引導功能', '本燈非主要出入口之出口標示燈，不適用第 3 款閃滅或音聲引導要求；該場所各主要出入口之出口標示燈須另行逐盞查驗', B + '第 146-5 條第 1 項第 3 款'));
+            else {
+              var fr = boolItem('flashReq', '主要出入口出口標示燈具閃滅或兼具音聲引導功能', hasFl ? true : i.flash === false && i.voice === false ? false : null, B + '第 146-5 條第 1 項第 3 款', '', hasFl ? (i.flash === true ? '閃滅' : '') + (i.flash === true && i.voice === true ? '＋' : '') + (i.voice === true ? '音聲引導' : '') : i.flash === false && i.voice === false ? '無' : '—', '具備');
+              if (i.mainEntry !== true) { if (fr.status === 'fail') fr.status = 'na'; fr.note = '請確認此燈是否設於主要出入口'; }
+              items.push(fr);
+            }
+          }
+          // (3) 第 2 項：具閃滅或音聲引導功能者，應設於主要出入口、與火警自動警報設備連動、探測器動作時停止
+          if (hasFl) {
+            items.push(boolItem('flMain', '閃滅／音聲引導燈設於主要出入口', i.mainEntry === true ? true : i.mainEntry === false ? false : null, B + '第 146-5 條第 2 項第 1 款', '', i.mainEntry === true ? '是' : i.mainEntry === false ? '否' : '—', '是'));
+            items.push(yes('flLink', '閃滅／音聲引導：與火警自動警報設備連動', i.flLink, B + '第 146-5 條第 2 項第 2 款'));
+            items.push(yes('flStop', '往避難方向之探測器動作時，該出入口標示燈停止閃滅及音聲引導', i.flStop, B + '第 146-5 條第 2 項第 3 款'));
+          }
+        }
+      }
+    } else {
+      var lx = M.EXIT_LUX[kind];
+      items.push(u(minItem('lux', kind === 'aud' ? '觀眾席通道地面水平面照度' : '樓梯級面或坡道表面照度', i.lux, lx, 0, B + (kind === 'aud' ? '第 146-6 條' : '第 146-5 條第 3 項'), ''), 'lx'));
+      f.lux = i.lux; f.luxMin = lx;
+    }
+    // 設置位置（第 146-3 條）
+    if (kind === 'exit') items.push(yes('pos', '設於出入口上方或其緊鄰之有效引導避難處', i.pos, B + '第 146-3 條第 1 項', '通往戶外、通往直通樓梯（設排煙室者為該室出入口）、由室內往走廊通道而通往前二者、走廊通道上跨防火區劃之防火門'));
+    if (kind === 'dir' || kind === 'dirStair') {
+      // 第 146-3 條第 2 項：本燈的設置依據（轉彎處／出口標示燈有效範圍內／補足覆蓋之必要地點）＋路線轉彎處已優先設置
+      var ROLE = { corner: '轉彎處（第 1 款）', exitRange: '通往戶外或直通樓梯之出口標示燈有效範圍內（第 2 款）', extra: '補足走廊通道覆蓋之必要地點（第 3 款）', none: '不屬上列任一情形' };
+      items.push(boolItem('role', '本燈設置位置符合第 146-3 條第 2 項', i.role === 'none' ? false : ROLE[i.role] ? true : null, B + '第 146-3 條第 2 項第 1～3 款', ROLE[i.role] ? '' : '請選擇本燈設置依據', ROLE[i.role] || '—', '轉彎處、出口標示燈有效範圍內或必要補設地點'));
+      if (i.corner === 'nocorner') items.push(infoItem('corner', '轉彎處', '該路線無轉彎處，不適用優先設於轉彎處之規定', B + '第 146-3 條第 2 項第 1 款'));
+      else items.push(yes('corner', '該路線轉彎處已優先設置避難方向指示燈', i.corner, B + '第 146-3 條第 2 項第 1 款'));
+      items.push(yes('cover', '走廊或通道各部分均在避難方向指示燈有效範圍內', i.cover, B + '第 146-3 條第 2 項第 3 款'));
+    }
+    if (kind !== 'aud') {
+      // 裝設（第 146-4 條）
+      items.push(yes('noBlock', '設置位置不妨礙通行', i.noBlock, B + '第 146-4 條第 1 款'));
+      items.push(yes('noObs', '周圍無影響視線之裝潢及廣告招牌', i.noObs, B + '第 146-4 條第 2 款'));
+      if (i.floorMt === true) items.push(yes('strength', '設於地板面：具不因荷重而破壞之強度', i.strength, B + '第 146-4 條第 3 款'));
+      else if (i.floorMt !== false) items.push(mk({ key: 'strength', label: '是否設於地板面', status: 'na', unit: '', basis: B + '第 146-4 條第 3 款', note: '請確認是否設於地板面（設於地板面者須具耐荷重強度）' }));
+      if (i.wet === true) items.push(yes('wproof', '可能遭受雨淋或溼氣滯留處：具防水構造', i.wproof, B + '第 146-4 條第 4 款'));
+      else if (i.wet !== false) items.push(mk({ key: 'wproof', label: '是否設於可能遭受雨淋或溼氣滯留處', status: 'na', unit: '', basis: B + '第 146-4 條第 4 款', note: '請確認設置環境（可能遭受雨淋或溼氣滯留者須具防水構造）' }));
+      // 亮燈（第 146-7 條）：保持不熄滅，或符合第 2、3 項條件之減光或消燈
+      if (i.light === 'always') items.push(boolItem('on', '保持不熄滅', true, B + '第 146-7 條第 1 項', '', '保持不熄滅', '不熄滅或合法減光消燈'));
+      else if (i.light === 'dim') {
+        var stair = kind === 'dirStair';
+        items.push(yes('dimLink', '減光或消燈：與火警自動警報設備之探測器連動亮燈', i.dimLink, B + (stair ? '第 146-7 條第 3 項' : '第 146-7 條第 2 項')));
+        items.push(yes('dimMode', '配合設置場所使用型態採取適當亮燈方式', i.dimMode, B + (stair ? '第 146-7 條第 3 項' : '第 146-7 條第 2 項')));
+        var DW = M.EXIT_DIM.filter(function (x) { return x[0] === i.dimWhen; })[0], dwOk = !DW ? null : DW[0] === 'none' ? false : stair ? DW[2] : true;
+        items.push(boolItem('dimWhen', '減光或消燈情形', dwOk, B + (stair ? '第 146-7 條第 3 項（限第 2 項第 1、2 款）' : '第 146-7 條第 2 項各款'), DW ? (stair && DW[0] !== 'none' && !DW[2] ? '樓梯或坡道之避難方向指示燈僅限無人期間或可利用自然採光辨識期間' : '') : '請選擇減光或消燈之情形', DW ? DW[1] : '—', stair ? '無人期間或自然採光期間' : '第 2 項第 1～4 款之一'));
+      } else items.push(mk({ key: 'on', label: '亮燈方式', status: 'na', unit: '', basis: B + '第 146-7 條', note: '請選擇保持不熄滅或有減光、消燈設計' }));
+      // 認可與緊急電源（第 154～156 條）
+      items.push(yes('approval', '具認可標示（符合出口標示燈及避難方向指示燈認可基準）', i.approval, B + '第 154 條第 1 項'));
+      items.push(yes('battery', '緊急電源使用蓄電池設備', i.battery, B + '第 155 條第 1 項'));
+      var big = i.bigRoute === true, need = big ? M.EXIT_BATT.big : M.EXIT_BATT.std;
+      var bt = u(minItem('batt', '緊急電源有效動作時間', i.batt, need, 0, B + '第 155 條（' + (big ? '大型場所主要避難路徑 60 分鐘' : '20 分鐘') + '以上）', ''), '分鐘');
+      if (!isNum(i.batt)) bt.note = '請輸入放電試驗有效動作時間';
+      else if (i.bigRoute !== true && i.bigRoute !== false && bt.status === 'pass' && i.batt < M.EXIT_BATT.big - EPS) { bt.status = 'na'; bt.note = '請確認是否屬大型場所主要避難路徑（60 分鐘）'; }
+      items.push(bt);
+      items.push(yes('wiring', '配線符合第 156 條', i.wiring, B + '第 156 條', '依用戶用電設備裝置規則外，蓄電池集中設置時直接連接分路配線、不得裝插座或開關；電源回路不得設開關（三線式經常充電或燈具內置蓄電池者除外）'));
+    }
+    return result(items, { grade: grade, allow: allow, tbl: tbl, kh: kh }, f);
+  }
+
   var E = SC.engine;
-  E.plumbing = plumbing;
+  E.plumbing = plumbing; E.exitSign = exitSign;
   E.conduitFill = conduitFill; E.groundRes = groundRes; E.insulation = insulation;
   E.sprinkler = sprinkler; E.detector = detector; E.accessible = accessible;
   if (typeof module !== 'undefined' && module.exports) module.exports = E;

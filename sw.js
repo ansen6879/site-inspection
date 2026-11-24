@@ -7,20 +7,20 @@
  * BUILD、HASHES 與檔案內容不符時 tests/sw.test.js 會失敗。版本號仍只在使用者說「進版」時調整（version.js）。
  */
 importScripts('version.js');
-var BUILD = '9a165f2bb44b';
+var BUILD = '6cf3f1c209cf';
 var HASHES = {
-  'index.html': 'a82db6db7a92eef0bc9cf84a9b9a76fa367c24c7a8ffec361dc8fb66e2b72bca',
-  'version.js': '33a92c95ca6d1a3874a0de749ced9879ed087d5e65bf14e1f7d1866f819ea193',
+  'index.html': 'a5dd446feab2cbade83dd1213f2e43a576757deff19161cfb49f549cdfc3c72e',
+  'version.js': '2550cbee77941dbcbc5eae4ee801f3c9f6734a4abdb05f6fb7f73ac41e9a191b',
   'manifest.webmanifest': '03abf154cf68109c211c9b2e14de9faef971c8d954cf5af7e815bb9bb1f0fa31',
   'css/app.css': '7f65e79f6775039a8c46b4622426f73d4c9657bf60ccbc9724607c2d1d9190af',
   'js/data.js': 'b56e8d4421265f4efde42ae5575c3ad3d9ca6a8538a1ffe752401d29b5a10288',
-  'js/data-mep.js': '3e0b3ad412118b4aeb8b173e4f708405fc4a67400eb598024c4c72bc14d2ee44',
+  'js/data-mep.js': 'fb900c87778556785a2befa36bdaab405afcf2ea5c4e29b0ad2494f138d77384',
   'js/engine.js': '9df9d7f8a7334ef3bb842d7c800a3254801bbcf79bd17b733ac7ad4aada1d479',
-  'js/engine-mep.js': 'b496229b736f40bb8fe5448bbf038059bee2973a148a3a268f2104a9a74a4a14',
+  'js/engine-mep.js': '426b88a238433c4d97ba9e22d818043409f09e40e69fea584dc3b23d250f34cb',
   'js/svg.js': 'a68fbf6f4ebf155d2cb7031a9fbdefba3099f4ace9e50369a56eb47724b6d79f',
-  'js/svg-mep.js': '639509cf8e146bd879b9bdc019017c8baa218f0950c830da7668e9c1917e9c37',
-  'js/modules.js': '81a592e465236655668fcefb28881c192fa6fd344da5c5c42f502639e3d2b4ec',
-  'js/ui.js': '6b8bb5991cae2d2992e742ae8f36d2e193022707f4cc6617c1040e08720fecdc',
+  'js/svg-mep.js': 'd62151ad853d3d673341b6904f4ea853ca0089d7b4b42f50aae639c05edb06e0',
+  'js/modules.js': 'ce6c15c87010f045be8eeac368bd8f4fcb27369d63ef790fbcec70f6dba33731',
+  'js/ui.js': '8c8219a41e4edddeda1f1fb89fcd845ccfd6fb42082c0489fba5a058175ab596',
   'icons/icon.svg': '3e240325f0360d7e25ff4eae3764ddf98d3268d541f164c435f9195b870670de',
   'icons/icon-192.png': '5fd59fdd742c87cbd1cfd1eba3b064a07121cf8b7c93a93dd6eb7a78b343323c',
   'icons/icon-512.png': '0404e3e070cef185afc207aa5770195d03e44359ca0d6c3dc8cb75e707f7a80f',

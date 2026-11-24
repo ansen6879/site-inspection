@@ -165,7 +165,35 @@
     return svg(W, H, b, '探測器立面示意圖');
   }
 
+  // 出口標示燈／避難方向指示燈：走廊平面（燈具＋有效範圍），照度與免設判定用數值條
+  function exitSign(r) {
+    var f = r.fig, W = 640, b = '';
+    if (f.mode === 'exempt') {
+      var rows = f.lim || [];
+      rows.forEach(function (x, k) { b += gaugeRow(26 + k * 92, '免設' + x.label + '：步行距離 ≤ ' + (x.text || x.lim + ' m'), 0, x.lim, f.walk, x.st, 'm', W); });
+      return svg(W, 26 + rows.length * 92, b, '免設判定示意圖');
+    }
+    if (f.kind === 'dirStair' || f.kind === 'aud') {
+      return svg(W, 120, gaugeRow(26, (f.kind === 'aud' ? '觀眾席通道地面照度' : '樓梯級面、坡道表面照度') + '（綠色＝合格，lx）', f.luxMin, Infinity, f.lux, stOf(r.items, 'lux'), 'lx', W), '照度示意圖');
+    }
+    var H = 250, x0 = 70, x1 = W - 30, yc = 120, st = stCls(stOf(r.items, 'range'));
+    var f2 = function (v) { return String(Math.round(v * 100) / 100); }; // 與判定同精度，避免門檻與略超限值顯示相同
+    var top = Math.max(isNum(f.allow) ? f.allow : 0, isNum(f.allowHi) ? f.allowHi : 0, isNum(f.D) ? f.D : 0, 10) * 1.12, sc = (x1 - x0) / top;
+    var X = function (m) { return x0 + Math.min(Math.max(m, 0), top) * sc; };
+    b += line(x0 - 40, yc - 45, x1, yc - 45, 'slabln') + line(x0 - 40, yc + 45, x1, yc + 45, 'slabln');
+    if (isNum(f.allow)) b += rect(x0, yc - 44, X(f.allow) - x0, 88, 'z-ok faint');
+    // 條件未確定（方向符號、不易看清未答）：確定合格到下限，下限～上限為待確認區
+    if (isNum(f.allowHi)) b += rect(X(f.allow), yc - 44, X(f.allowHi) - X(f.allow), 88, 'z-warn faint') + dimH(x0, X(f.allowHi), yc - 84, '上限 ' + f2(f.allowHi) + ' m（條件待確認）', '');
+    b += rect(x0 - 34, yc - 18, 34, 36, 'lapbar ' + stCls(stOf(r.items, 'grade'))) + text(x0 - 17, yc + 7, f.kind === 'exit' ? '出' : '→', 'lbl sm', 'middle');
+    if (isNum(f.allow)) b += dimH(x0, X(f.allow), yc - 62, (isNum(f.allowHi) ? '至少 ' : '有效範圍 ') + f2(f.allow) + ' m', '');
+    if (isNum(f.D)) b += line(X(f.D), yc - 44, X(f.D), yc + 44, 'prof ' + st) + circle(X(f.D), yc, 7, 'pt ' + st) + dimH(x0, X(f.D), yc + 70, '最遠點 ' + f2(f.D) + ' m', st);
+    var t = f.grade ? f.grade + ' 級' + (isNum(f.allowHi) ? '：有無方向符號、是否不易看清待確認' : isNum(f.tbl) ? '：表列 ' + f.tbl + ' m、D＝kh ' + f2(f.kh) + ' m' : '') : '請輸入標示面縱向尺度';
+    b += text(W / 2, H - 14, t, 'lbl xs');
+    return svg(W, H, b, (f.kind === 'exit' ? '出口標示燈' : '避難方向指示燈') + '有效範圍示意圖');
+  }
+
   var S = SC.svg;
+  S.exitSign = exitSign;
   S.conduit = conduit; S.gauge = gauge; S.bands = bands; S.sprinkler = sprinkler; S.detector = detector;
   if (typeof module !== 'undefined' && module.exports) module.exports = S;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

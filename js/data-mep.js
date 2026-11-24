@@ -385,13 +385,55 @@
   ];
   var ACC_EXACT_TOL = 0.03; // 無障礙規範 103.1：未註明最大、最小或限定範圍之尺寸，誤差不得大於 3%
 
+  // ---------- 出口標示燈、避難方向指示燈（消防標準第 146～146-7、154、155 條；2026-11-24 逐字核對 113.04.24 版）----------
+  var EXIT_KINDS = [
+    { id: 'exit', label: '出口標示燈' },
+    { id: 'dir', label: '避難方向指示燈（走廊、通道、居室）' },
+    { id: 'dirStair', label: '避難方向指示燈（樓梯、坡道）' },
+    { id: 'aud', label: '觀眾席引導燈' }
+  ];
+  // 第 146-1 條：標示面縱向尺度（cm 下限，含）→ 等級；光度（cd）下限
+  var EXIT_GRADES = [{ g: 'A', hMin: 40 }, { g: 'B', hMin: 20 }, { g: 'C', hMin: 10 }];
+  var EXIT_CD = { exit: { A: 50, B: 10, C: 1.5 }, dir: { A: 60, B: 13, C: 5 } };
+  function exitGrade(hCm) {
+    if (typeof hCm !== 'number' || !isFinite(hCm)) return null;
+    for (var k = 0; k < EXIT_GRADES.length; k++) if (hCm >= EXIT_GRADES[k].hMin - 1e-9) return EXIT_GRADES[k].g;
+    return ''; // 未滿 0.1m：不屬任何等級
+  }
+  // 第 146-2 條第 1 款表（m）；C 級出口標示燈不分有無方向符號
+  var EXIT_RANGE = { exit: { A: [60, 40], B: [30, 20], C: [15, 15] }, dir: { A: [20, 20], B: [15, 15], C: [10, 10] } };
+  // 第 146-2 條第 2 款 D＝kh 之 k 值
+  function exitK(kind, arrow) { return kind === 'dir' ? 50 : arrow ? 100 : 150; }
+  var EXIT_HARD = 10; // 第 146-2 條但書：不易看清或識別該燈者，有效範圍 10m
+  // 第 146-5 條第 1 項各款場所
+  var EXIT_PLACES = [
+    ['no', '非下列場所'],
+    ['p1', '第 12 條第 2 款第 1 目、第 3 款第 3 目或第 5 款第 3 目'],
+    ['p2', '第 12 條第 1 款第 1～5、7 目或第 5 款第 1 目，該層樓地板面積 1,000m² 以上'],
+    ['p3', '第 12 條第 1 款第 6 目']
+  ];
+  // 第 146-7 條第 2 項各款（第 3 欄＝樓梯或坡道亦得適用，第 3 項限第 1、2 款）
+  var EXIT_DIM = [
+    ['vacant', '設置場所無人期間', true],
+    ['daylight', '可利用自然採光辨識出入口或避難方向期間', true],
+    ['dark', '因使用型態而特別需要較暗處所，於使用上較暗期間', false],
+    ['staff', '主要供管理權人、其雇用之人或其他固定使用之人使用之處所', false],
+    ['none', '不屬上列情形', false]
+  ];
+  var EXIT_LUX = { dirStair: 1, aud: 0.2 }; // 第 146-5 條第 3 項、第 146-6 條
+  var EXIT_BATT = { std: 20, big: 60 }; // 第 155 條（分鐘）
+  // 第 146 條第 1 款：步行距離上限（m）[避難層, 其他樓層]
+  var EXIT_EXEMPT = { exit: [20, 10], dir: [40, 30], sign: [30, 30] };
+
   SC.data.MEP = {
     SOURCES: SOURCES, WIRES: WIRES, CONDUITS: CONDUITS, cablePct: cablePct,
     GROUND: GROUND, GROUND_THIRD: GROUND_THIRD, ELCB: ELCB, INSUL: INSUL, INSUL_NEW: INSUL_NEW, LEAK_MAX: LEAK_MAX,
     SPRINKLER_PLACES: SPRINKLER_PLACES, SPRINKLER_TYPES: SPRINKLER_TYPES, sprinklerRadius: sprinklerRadius, sideBeamMax: sideBeamMax, sprinklerTemp: sprinklerTemp,
     DETECTOR_TYPES: DETECTOR_TYPES, HEAT_AREA: HEAT_AREA, SMOKE_AREA: SMOKE_AREA, detectorAllowed: detectorAllowed, ENV117: ENV117, ALLOW117: ALLOW117, perf117: perf117, PERF117: PERF117, perfNeeds: perfNeeds,
     ACC_ITEMS: ACC_ITEMS, ACC_FIXTURES: ACC_FIXTURES, ACC_EXACT_TOL: ACC_EXACT_TOL,
-    SUPPLY_MIN: SUPPLY_MIN, MAX_FLOW: MAX_FLOW, DESIGN_FIXTURES: DESIGN_FIXTURES, PLUMB_ITEMS: PLUMB_ITEMS
+    SUPPLY_MIN: SUPPLY_MIN, MAX_FLOW: MAX_FLOW, DESIGN_FIXTURES: DESIGN_FIXTURES, PLUMB_ITEMS: PLUMB_ITEMS,
+    EXIT_KINDS: EXIT_KINDS, EXIT_GRADES: EXIT_GRADES, EXIT_CD: EXIT_CD, exitGrade: exitGrade, EXIT_RANGE: EXIT_RANGE, exitK: exitK, EXIT_HARD: EXIT_HARD,
+    EXIT_PLACES: EXIT_PLACES, EXIT_DIM: EXIT_DIM, EXIT_LUX: EXIT_LUX, EXIT_BATT: EXIT_BATT, EXIT_EXEMPT: EXIT_EXEMPT
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = SC.data.MEP;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

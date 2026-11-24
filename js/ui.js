@@ -69,7 +69,7 @@
   // 分類：土建、機電；共用模組（洩水坡度）兩邊都列
   var CATS = {
     civil: { title: '土建', icon: '▦', desc: '穿樑、搭接、箍筋、保護層、淨間距、錨定、埋管、洩水坡度', groups: ['civil', 'shared'] },
-    mep: { title: '機電', icon: '⚡', desc: '佔積率、接地、絕緣、撒水頭、探測器、無障礙、衛浴給排水、洩水坡度', groups: ['mep', 'shared'] }
+    mep: { title: '機電', icon: '⚡', desc: '佔積率、接地、絕緣、撒水頭、探測器、標示燈、無障礙、衛浴給排水、洩水坡度', groups: ['mep', 'shared'] }
   };
   // 項目卡片：連結＋右上角星號（星號是獨立按鈕，不放在連結裡）
   function tile(m, onFavChange) {

@@ -418,6 +418,70 @@
       run: function (o) { return E.detector(o); }, fig: G.detector
     },
     {
+      id: 'exitSign', group: 'mep', src: 'fire', icon: '⇱', title: '出口標示燈／避難方向指示燈', desc: '等級、有效範圍、光度照度、設置位置、免設判定',
+      fields: (function () {
+        var CK = function (v) { return v.mode !== 'exempt'; }, GR = function (v) { return CK(v) && (v.kind === 'exit' || v.kind === 'dir'); };
+        var EXIT = function (v) { return CK(v) && v.kind === 'exit'; }, DIRS = function (v) { return CK(v) && (v.kind === 'dir' || v.kind === 'dirStair'); };
+        var LAMP = function (v) { return CK(v) && v.kind !== 'aud'; }, P5 = function (v) { return GR(v) && v.place && v.place !== 'no'; };
+        return [
+          { k: 'mode', t: 'seg', label: '檢核內容', opts: [['check', '燈具查驗'], ['exempt', '免設判定（第 146 條）']], def: 'check' },
+          { k: 'kind', t: 'sel', label: '燈具種類', opts: P.EXIT_KINDS.map(function (x) { return [x.id, x.label]; }), def: 'exit', show: CK },
+          { t: 'h', label: '等級與有效範圍', show: GR },
+          { k: 'h', t: 'num', label: '標示面縱向尺度 h', unit: 'cm', show: GR, hint: 'A 級 40cm 以上、B 級 20～未滿 40cm、C 級 10～未滿 20cm' },
+          { k: 'arrow', t: 'seg', label: '標示面顯示避難方向符號（箭頭）', opts: YN, show: function (v) { return EXIT(v); } },
+          { k: 'hard', t: 'seg', label: '有不易看清或識別該燈之情形', opts: YN, show: GR, hint: '是＝有效範圍限 10m' },
+          { k: 'D', t: 'num', label: '有效範圍內最遠點至該燈步行距離', unit: 'm', show: GR },
+          { k: 'cd', t: 'num', label: '標示面光度（依銘牌或認可資料）', unit: 'cd', show: GR },
+          { k: 'place', t: 'sel', label: '設置場所（第 146-5 條）', opts: [['', '—']].concat(P.EXIT_PLACES), def: '', show: GR },
+          { k: 'easy', t: 'seg', label: '設於走廊，且有效範圍內各部分容易識別該燈（但書）', opts: YN, show: P5 },
+          { k: 'mainEntry', t: 'seg', label: '此燈設於主要出入口', opts: YN, show: function (v) { return EXIT(v) && P5(v); }, hint: '避難層為通往戶外之出入口；其他樓層為通往直通樓梯之出入口；設排煙室者為該室出入口' },
+          { k: 'flash', t: 'seg', label: '具閃滅功能', opts: YN, show: function (v) { return EXIT(v) && P5(v); } },
+          { k: 'voice', t: 'seg', label: '兼具音聲引導功能', opts: YN, show: function (v) { return EXIT(v) && P5(v); } },
+          { k: 'flLink', t: 'seg', label: '與火警自動警報設備連動', opts: YN, show: function (v) { return EXIT(v) && P5(v) && (v.flash === 'yes' || v.voice === 'yes'); } },
+          { k: 'flStop', t: 'seg', label: '往避難方向之探測器動作時停止閃滅及音聲', opts: YN, show: function (v) { return EXIT(v) && P5(v) && (v.flash === 'yes' || v.voice === 'yes'); } },
+          { t: 'h', label: '照度（照度計量測）', show: function (v) { return CK(v) && (v.kind === 'dirStair' || v.kind === 'aud'); } },
+          { k: 'lux', t: 'num', label: '樓梯級面或坡道表面照度', unit: 'lx', show: function (v) { return CK(v) && v.kind === 'dirStair'; } },
+          { k: 'luxA', t: 'num', label: '觀眾席通道地面水平面照度', unit: 'lx', show: function (v) { return CK(v) && v.kind === 'aud'; } },
+          { t: 'h', label: '設置位置與裝設', show: LAMP },
+          { k: 'pos', t: 'seg', label: '設於出入口上方或其緊鄰之有效引導避難處', opts: YN, show: EXIT },
+          { k: 'role', t: 'sel', label: '本燈設置依據（第 146-3 條第 2 項）', opts: [['', '—'], ['corner', '轉彎處'], ['exitRange', '通往戶外或直通樓梯之出口標示燈有效範圍內'], ['extra', '補足走廊通道覆蓋之必要地點'], ['none', '不屬上列任一情形']], def: '', show: DIRS },
+          { k: 'corner', t: 'seg', label: '該路線轉彎處已優先設置方向指示燈', opts: [['yes', '是'], ['no', '否'], ['nocorner', '路線無轉彎']], show: DIRS },
+          { k: 'cover', t: 'seg', label: '走廊或通道各部分均在指示燈有效範圍內', opts: YN, show: DIRS },
+          { k: 'noBlock', t: 'seg', label: '不妨礙通行', opts: YN, show: LAMP },
+          { k: 'noObs', t: 'seg', label: '周圍無影響視線之裝潢、廣告招牌', opts: YN, show: LAMP },
+          { k: 'floorMt', t: 'seg', label: '設於地板面', opts: YN, show: LAMP },
+          { k: 'strength', t: 'seg', label: '具不因荷重而破壞之強度', opts: YN, show: function (v) { return LAMP(v) && v.floorMt === 'yes'; } },
+          { k: 'wet', t: 'seg', label: '設於可能遭受雨淋或溼氣滯留處', opts: YN, show: LAMP },
+          { k: 'wproof', t: 'seg', label: '具防水構造', opts: YN, show: function (v) { return LAMP(v) && v.wet === 'yes'; } },
+          { t: 'h', label: '亮燈、認可與緊急電源', show: LAMP },
+          { k: 'light', t: 'seg', label: '亮燈方式', opts: [['always', '保持不熄滅'], ['dim', '有減光或消燈']], show: LAMP },
+          { k: 'dimLink', t: 'seg', label: '與火警探測器連動亮燈', opts: YN, show: function (v) { return LAMP(v) && v.light === 'dim'; } },
+          { k: 'dimMode', t: 'seg', label: '配合場所使用型態採取適當亮燈方式', opts: YN, show: function (v) { return LAMP(v) && v.light === 'dim'; } },
+          { k: 'dimWhen', t: 'sel', label: '減光或消燈之情形', opts: function (v) { return [['', '—']].concat(P.EXIT_DIM.filter(function (x) { return v.kind !== 'dirStair' || x[2] || x[0] === 'none'; }).map(function (x) { return [x[0], x[1]]; })); }, def: '', show: function (v) { return LAMP(v) && v.light === 'dim'; },
+            hint: '樓梯、坡道之避難方向指示燈限無人期間或可利用自然採光辨識期間（第 146-7 條第 3 項）' },
+          { k: 'approval', t: 'seg', label: '具認可標示', opts: YN, show: LAMP },
+          { k: 'battery', t: 'seg', label: '緊急電源使用蓄電池設備', opts: YN, show: LAMP },
+          { k: 'batt', t: 'num', label: '緊急電源放電試驗有效動作時間', unit: '分鐘', show: LAMP },
+          { k: 'bigRoute', t: 'seg', label: '屬大型場所之主要避難路徑（60 分鐘）', opts: YN, show: LAMP,
+            hint: '總樓地板面積 5 萬 m² 以上、高層建築物 3 萬 m² 以上、地下建築物 1,000m² 以上之主要避難路徑：通往戶外或直通樓梯之出入口（設排煙室者為該室出入口）、通往戶外出入口之走廊通道、直通樓梯；得採蓄電池設備及緊急發電機併設' },
+          { k: 'wiring', t: 'seg', label: '配線符合第 156 條', opts: YN, show: LAMP, hint: '蓄電池集中設置時直接連接分路配線、不得裝插座或開關；電源回路不得設開關（三線式經常充電或燈具內置蓄電池者除外）' },
+          { k: 'floor', t: 'seg', label: '所在樓層', opts: [['evac', '避難層'], ['other', '避難層以外']], show: function (v) { return v.mode === 'exempt'; } },
+          { k: 'under', t: 'seg', label: '位於地下建築物、地下層或無開口樓層', opts: YN, show: function (v) { return v.mode === 'exempt'; } },
+          { k: 'see', t: 'seg', label: '自居室任一點易於觀察識別主要出入口', opts: YN, show: function (v) { return v.mode === 'exempt' && v.under !== 'yes'; } },
+          { k: 'walk', t: 'num', label: '居室最遠點至主要出入口步行距離', unit: 'm', show: function (v) { return v.mode === 'exempt' && v.under !== 'yes'; } }
+        ];
+      })(),
+      prep: function (v) {
+        var o = Object.assign({}, v);
+        ['arrow', 'hard', 'easy', 'mainEntry', 'flash', 'voice', 'flLink', 'flStop', 'pos', 'cover', 'noBlock', 'noObs', 'floorMt', 'strength', 'wet', 'wproof', 'dimLink', 'dimMode', 'approval', 'battery', 'bigRoute', 'wiring', 'under', 'see']
+          .forEach(function (k) { o[k] = yn(v[k]); });
+        o.corner = v.corner === 'nocorner' ? 'nocorner' : yn(v.corner);
+        if (v.kind === 'aud') o.lux = v.luxA;
+        return o;
+      },
+      run: function (o) { return E.exitSign(o); }, fig: G.exitSign
+    },
+    {
       id: 'accessible', group: 'mep', src: 'acc', icon: '♿', title: '無障礙設施（機電）', desc: '求助鈴、開關插座、沖水、昇降機按鈕、水龍頭',
       fields: ACC.fields, prep: ACC.prep,
       run: function (o) { return E.accessible(o); }, fig: G.bands
