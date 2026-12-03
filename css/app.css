@@ -51,7 +51,28 @@ h2.grp { font-size: 1em; color: var(--muted); margin: 18px 2px 8px; }
 .star { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; background: transparent; font-size: 1.45em; line-height: 1; color: var(--muted); border-radius: 10px; }
 .star.on { color: #e0a100; }
 .star:active { background: var(--bg); }
-header.top .devinfo { flex: 0 0 auto; display: grid; grid-template-columns: auto auto auto; font-size: .72em; line-height: 1.3; text-align: left; opacity: .92; white-space: nowrap; }
+header.top .devinfo { flex: 0 0 auto; display: grid; grid-template-columns: auto auto auto auto; align-items: center; font-size: .72em; line-height: 1.3; text-align: left; opacity: .92; white-space: nowrap; }
+/* 個人標誌：放在兩行左邊、跨兩行 */
+header.top .devinfo .devlogo { grid-row: 1 / span 2; margin-right: 6px; line-height: 0; }
+header.top .devinfo .devlogo img { width: 2.6em; height: 2.6em; }
+/* 標誌依底色切換：卡片淺底用黑金 .lg-l、深底用白金 .lg-d。
+   標題列：淺色／高對比主題是深藍底 → 白金 .lg-d；深色主題是亮藍底，金色與底色亮度接近 → 改用金銀深色圓角底 .lg-t。
+   data-theme 規則與上方配色變數一樣，為日後手動切換主題預留（目前只跟隨系統）。 */
+.lg-d, .lg-t { display: none; }
+header.top .lg-l { display: none; }
+header.top .lg-d { display: inline-block; }
+:root[data-theme="dark"]:not(.hc) .lg-l { display: none; }
+:root[data-theme="dark"]:not(.hc) .lg-d { display: inline-block; }
+:root[data-theme="dark"]:not(.hc) header.top .lg-d { display: none; }
+:root[data-theme="dark"]:not(.hc) header.top .lg-t { display: inline-block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.hc) .lg-l { display: none; }
+  :root:not([data-theme="light"]):not(.hc) .lg-d { display: inline-block; }
+  :root:not([data-theme="light"]):not(.hc) header.top .lg-d { display: none; }
+  :root:not([data-theme="light"]):not(.hc) header.top .lg-t { display: inline-block; }
+}
+.about-brand { margin: 8px 0 4px; }
+.about-brand .lockup { width: min(300px, 100%); height: auto; }
 /* 「版次」左右撐開與「軟體開發」同寬，冒號對齊 */
 header.top .devinfo .dl { text-align: justify; text-align-last: justify; }
 header.top.in-mod .devinfo { display: none; }

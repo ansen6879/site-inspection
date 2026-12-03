@@ -7,12 +7,12 @@
  * BUILD、HASHES 與檔案內容不符時 tests/sw.test.js 會失敗。版本號仍只在使用者說「進版」時調整（version.js）。
  */
 importScripts('version.js');
-var BUILD = '6cf3f1c209cf';
+var BUILD = 'ad2870b1f527';
 var HASHES = {
-  'index.html': 'a5dd446feab2cbade83dd1213f2e43a576757deff19161cfb49f549cdfc3c72e',
+  'index.html': '1165790c94244f6ebdfd140190aaedff9dc04b7a040b155549286d7da64368a1',
   'version.js': '2550cbee77941dbcbc5eae4ee801f3c9f6734a4abdb05f6fb7f73ac41e9a191b',
   'manifest.webmanifest': '03abf154cf68109c211c9b2e14de9faef971c8d954cf5af7e815bb9bb1f0fa31',
-  'css/app.css': '7f65e79f6775039a8c46b4622426f73d4c9657bf60ccbc9724607c2d1d9190af',
+  'css/app.css': '12313baa6962efc8096654e41a9adb6aba5b7871e8d52d6b8cfbe5074b88143b',
   'js/data.js': 'b56e8d4421265f4efde42ae5575c3ad3d9ca6a8538a1ffe752401d29b5a10288',
   'js/data-mep.js': 'fb900c87778556785a2befa36bdaab405afcf2ea5c4e29b0ad2494f138d77384',
   'js/engine.js': '9df9d7f8a7334ef3bb842d7c800a3254801bbcf79bd17b733ac7ad4aada1d479',
@@ -20,7 +20,12 @@ var HASHES = {
   'js/svg.js': 'a68fbf6f4ebf155d2cb7031a9fbdefba3099f4ace9e50369a56eb47724b6d79f',
   'js/svg-mep.js': 'd62151ad853d3d673341b6904f4ea853ca0089d7b4b42f50aae639c05edb06e0',
   'js/modules.js': 'ce6c15c87010f045be8eeac368bd8f4fcb27369d63ef790fbcec70f6dba33731',
-  'js/ui.js': '8c8219a41e4edddeda1f1fb89fcd845ccfd6fb42082c0489fba5a058175ab596',
+  'js/ui.js': 'dbe1f8671b0bd27ae721fdef6a198c6eaf9078b2e91a0eef0e55d4ccc4ad5baf',
+  'icons/brand/at-flat-light-64.png': '2a47aec7bb05a38b9cc2b8526201c62588a5d516f74fdfc0bd373cf4dfead042',
+  'icons/brand/at-flat-dark-64.png': '42e199874c67a5273df153fde94fbe8d265fa5a8f70cc75e99f0a7001bfc0ad0',
+  'icons/brand/at-metal-darktile-64.png': '499fa74d4e777a2ddf3f5684cae12335baca26e79669e50edda2355963a04e88',
+  'icons/brand/lockup-flat-light-600.png': '013c09481c7ea3f45d9a7cea7f73f385c562aebc7d31619564ab5def87499fd3',
+  'icons/brand/lockup-flat-dark-600.png': '486a060377972dd4fe14507c6586e74f6f0d985a5ca97a64e22a881b3b673c84',
   'icons/icon.svg': '3e240325f0360d7e25ff4eae3764ddf98d3268d541f164c435f9195b870670de',
   'icons/icon-192.png': '5fd59fdd742c87cbd1cfd1eba3b064a07121cf8b7c93a93dd6eb7a78b343323c',
   'icons/icon-512.png': '0404e3e070cef185afc207aa5770195d03e44359ca0d6c3dc8cb75e707f7a80f',
@@ -29,6 +34,8 @@ var HASHES = {
 var FILES = [
   './', 'index.html', 'version.js', 'manifest.webmanifest', 'css/app.css',
   'js/data.js', 'js/data-mep.js', 'js/engine.js', 'js/engine-mep.js', 'js/svg.js', 'js/svg-mep.js', 'js/modules.js', 'js/ui.js',
+  'icons/brand/at-flat-light-64.png', 'icons/brand/at-flat-dark-64.png', 'icons/brand/at-metal-darktile-64.png',
+  'icons/brand/lockup-flat-light-600.png', 'icons/brand/lockup-flat-dark-600.png',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'
 ];
 var SCOPE = self.registration.scope;
