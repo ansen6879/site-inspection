@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>4b 匯出入測試（暫時）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+body{font-family:system-ui,"Noto Sans TC",sans-serif;margin:0;padding:14px;background:#f6f7f9;color:#222;font-size:16px}
+h1{font-size:19px;margin:0 0 4px}
+.note{color:#8a4b00;font-size:14px;margin:0 0 12px}
+section{background:#fff;border-radius:10px;padding:12px;margin:0 0 12px;box-shadow:0 1px 3px #0002}
+h2{font-size:16px;margin:0 0 8px}
+button,label.btn{display:block;width:100%;box-sizing:border-box;margin:6px 0;padding:12px;font-size:16px;border:1px solid #1f5fbf;border-radius:8px;background:#e8f0fc;color:#123;text-align:center}
+input[type=file]{display:none}
+pre{white-space:pre-wrap;word-break:break-all;font-size:13px;background:#111;color:#cfe;padding:10px;border-radius:8px;max-height:45vh;overflow:auto}
+</style>
+</head>
+<body>
+<h1>4b 匯出入測試（暫時頁面）</h1>
+<p class="note">現場查驗小幫手開發用，只含虛構資料，不會存任何東西；測完會移除。請依序按下各按鈕，最後按「複製測試結果」貼回給開發者。</p>
+
+<section>
+<h2>1. 環境</h2>
+<pre id="env"></pre>
+</section>
+
+<section>
+<h2>2. 匯出</h2>
+<button id="dl">A. 下載 JSON（.json）</button>
+<button id="shj">B. 分享檔案（.json）</button>
+<button id="sht">C. 分享檔案（.txt，內容同 JSON）</button>
+</section>
+
+<section>
+<h2>3. 匯入（選剛才存下或傳來的檔）</h2>
+<label class="btn" for="f1">D. 選檔（只顯示 .json）</label>
+<input type="file" id="f1" accept=".json,application/json">
+<label class="btn" for="f2">E. 選檔（不篩選）</label>
+<input type="file" id="f2">
+</section>
+
+<section>
+<h2>4. 結果</h2>
+<button id="cp">複製測試結果</button>
+<pre id="log"></pre>
+</section>
+
+<script>
+(function () {
+  'use strict';
+  var logEl = document.getElementById('log'), lines = [];
+  function log(s) { var t = new Date().toTimeString().slice(0, 8) + ' ' + s; lines.push(t); logEl.textContent = lines.join('\n'); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  var d = new Date(), ymd = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var env = [
+    '瀏覽器：' + navigator.userAgent,
+    '模式：' + (standalone ? '已安裝 App（獨立視窗）' : '瀏覽器分頁'),
+    '安全連線：' + (window.isSecureContext ? '是' : '否'),
+    'navigator.share：' + (typeof navigator.share === 'function' ? '有' : '無'),
+    'navigator.canShare：' + (typeof navigator.canShare === 'function' ? '有' : '無')
+  ];
+  document.getElementById('env').textContent = env.join('\n');
+  env.forEach(function (s) { lines.push(s); });
+  logEl.textContent = lines.join('\n');
+
+  // 虛構測試資料（v:1 格式草樣）
+  var data = { v: 1, sets: [
+    { id: 't1', kind: 'tile', name: '測試磁磚 30×30', src: '虛構型錄', fields: { L: 30, W: 30, j: 3, box: 11, pat: 'stack' }, updated: d.toISOString().slice(0, 10) },
+    { id: 't2', kind: 'paint', name: '測試水泥漆', src: '虛構說明書', fields: { cov: 10, coats: 2, can: 18 }, updated: d.toISOString().slice(0, 10) }
+  ] };
+  var text = JSON.stringify(data, null, 2);
+  var nameJ = '材料係數表_測試_' + ymd + '.json', nameT = '材料係數表_測試_' + ymd + '.txt';
+
+  document.getElementById('dl').addEventListener('click', function () {
+    try {
+      var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      var a = document.createElement('a'); a.href = url; a.download = nameJ;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      log('A 下載：已觸發（' + nameJ + '），請確認檔案存在哪裡、檔名是否正常');
+    } catch (e) { log('A 下載：失敗 ' + e.name + ' ' + e.message); }
+  });
+  function shareAs(tag, name, type) {
+    var f;
+    try { f = new File([text], name, { type: type }); } catch (e) { log(tag + ' 建立檔案物件失敗 ' + e.message); return; }
+    var can = false;
+    try { can = typeof navigator.canShare === 'function' && navigator.canShare({ files: [f] }); } catch (e) { log(tag + ' canShare 例外 ' + e.name); }
+    log(tag + ' canShare=' + can);
+    if (!can) { log(tag + ' 此環境不支援分享這種檔案'); return; }
+    navigator.share({ files: [f], title: name }).then(function () { log(tag + ' 分享：完成（請確認對方收到的檔名與內容）'); })
+      .catch(function (e) { log(tag + ' 分享：' + (e.name === 'AbortError' ? '已取消' : '失敗 ' + e.name + ' ' + e.message)); });
+  }
+  document.getElementById('shj').addEventListener('click', function () { shareAs('B(.json)', nameJ, 'application/json'); });
+  document.getElementById('sht').addEventListener('click', function () { shareAs('C(.txt)', nameT, 'text/plain'); });
+
+  function pick(tag, input) {
+    input.addEventListener('cancel', function () { log(tag + ' 選檔：已取消'); });
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      if (!f) { log(tag + ' 選檔：沒有選到檔案'); return; }
+      log(tag + ' 選到：' + f.name + '（' + f.size + ' bytes，type=' + (f.type || '空白') + '）');
+      if (f.size > 262144) { log(tag + ' 超過 256 KB，不讀'); input.value = ''; return; }
+      var r = new FileReader();
+      r.onerror = function () { log(tag + ' 讀取失敗：' + (r.error && r.error.name)); input.value = ''; };
+      r.onload = function () {
+        var s = String(r.result || ''); var bom = s.charCodeAt(0) === 0xFEFF; if (bom) s = s.slice(1);
+        try {
+          var o = JSON.parse(s);
+          var n = o && Array.isArray(o.sets) ? o.sets.length : -1;
+          log(tag + ' 讀取成功：v=' + (o && o.v) + '，組數=' + n + (bom ? '（含 BOM）' : '') + '，第一組名稱=' + (n > 0 ? String(o.sets[0].name) : '無'));
+        } catch (e) { log(tag + ' 不是有效 JSON：' + e.message); }
+        input.value = ''; // 可重選同一檔
+      };
+      r.readAsText(f, 'utf-8');
+    });
+  }
+  pick('D(.json篩選)', document.getElementById('f1'));
+  pick('E(不篩選)', document.getElementById('f2'));
+
+  document.getElementById('cp').addEventListener('click', function () {
+    var all = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all).then(function () { log('已複製'); }, function () { log('無法自動複製，請長按上方文字手動複製'); });
+    else log('無法自動複製，請長按上方文字手動複製');
+  });
+})();
+</script>
+</body>
+</html>
