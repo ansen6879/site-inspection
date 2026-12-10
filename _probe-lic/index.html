@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>開通碼測試（暫時）</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+body{font-family:system-ui,"Noto Sans TC",sans-serif;margin:0;padding:14px;background:#f6f7f9;color:#222;font-size:16px}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}
+.note{color:#8a4b00;font-size:14px;margin:0 0 12px}
+section{background:#fff;border-radius:10px;padding:12px;margin:0 0 12px;box-shadow:0 1px 3px #0002}
+button{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;border:1px solid #1f5fbf;border-radius:8px;background:#e8f0fc;color:#123}
+select{width:100%;font-size:16px;padding:10px;margin:6px 0}textarea{width:100%;box-sizing:border-box;font-size:16px;min-height:96px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:14px;background:#111;color:#cfe;padding:10px;border-radius:8px;margin:0}
+</style>
+</head>
+<body>
+<h1>開通碼測試（暫時頁面）</h1>
+<p class="note">現場查驗小幫手開發用，只有測試碼，不會開通任何功能，也不上傳資料。測完會移除。</p>
+<section><h2>1. 自動檢查</h2><pre id="auto">檢查中…</pre></section>
+<section><h2>2. 傳送再貼回</h2>
+<button id="cp">複製測試碼</button><button id="sh">分享測試碼（傳到自己的 LINE 或 Mail）</button>
+<select id="src" aria-label="從哪裡複製"><option>請選從哪裡複製</option><option>LINE</option><option>Mail</option><option>其他 App</option><option>本頁直接複製</option></select>
+<textarea id="in" aria-label="貼上測試碼" placeholder="從 LINE 或 Mail 複製後貼在這裡" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+<button id="ck">檢查貼上的碼</button><pre id="pr">未測</pre></section>
+<section><h2>3. 關閉重開</h2><p class="note">開飛航模式並關閉 Wi-Fi，完全關掉後再打開，看開啟次數有沒有增加。</p><pre id="st"></pre></section>
+<section><h2>4. 回報</h2><button id="rp">複製測試結果</button><textarea id="out" readonly aria-label="測試結果"></textarea>
+<button id="cl">全部測完：清除本測試頁的資料</button></section>
+<script src="codes.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); }, K = 'licprobe:', A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  var R = { auto: '', paste: '未測', copy: '未按', share: '未按', store: '' }, pub = null;
+  var SKIP = ' \t\r\n-' + String.fromCharCode(0xA0, 0x3000, 0x200B, 0xFEFF);
+  var HOME = new URL('./', location.href).href, SW = HOME + 'sw.js', placed = /\/_probe-lic\/$/.test(HOME); // 只在專用資料夾註冊離線程式，避免動到正式軟體
+  function mine(w) { return !!w && w.scriptURL === SW; }
+  var served = !!navigator.serviceWorker && mine(navigator.serviceWorker.controller);
+  function dec(s) {
+    // 只去除規格列出的字元，只把 a～z 視同大寫（規劃書 §4.1）
+    s = s.split('').filter(function (c) { return SKIP.indexOf(c) < 0; }).join('').replace(/[a-z]/g, function (c) { return c.toUpperCase(); }).replace(/[IL]/g, '1').replace(/O/g, '0');
+    var v = 0, n = 0, o = [];
+    for (var i = 0; i < s.length; i++) { var x = A.indexOf(s[i]); if (x < 0) throw new Error('有不認得的字元 U+' + s.charCodeAt(i).toString(16)); v = (v << 5) | x; n += 5; if (n >= 8) { o.push((v >>> (n - 8)) & 255); n -= 8; v &= (1 << n) - 1; } }
+    if (s.length !== 133 || o.length !== 83 || v) throw new Error('長度不對（' + s.length + ' 字，應為 133）');
+    return new Uint8Array(o);
+  }
+  function ver(b) { return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, b.slice(19), b.slice(0, 19)); }
+  var app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  function report() {
+    $('out').value = ['開通碼測試 ' + new Date().toLocaleString(), '開啟方式：' + (app ? '已安裝 App' : '瀏覽器'), navigator.userAgent, R.auto, '貼回（' + $('src').value + '）：' + R.paste, '複製：' + R.copy + '／分享：' + R.share, R.store].join('\n');
+    return $('out').value;
+  }
+  var cleared = false, ready = null;
+  function add(t) {
+    if (cleared) return;
+    R.store += t; $('st').textContent = R.store; report(); }
+  function store() {
+    try {
+      var id = localStorage.getItem(K + 'id'), kept = !!id && localStorage.getItem(K + 'ok') === id; // 連線時備妥快取才會寫入 ok
+      var n = +(localStorage.getItem(K + 'n') || 0) + 1;
+      if (!id) { id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(3)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); localStorage.setItem(K + 'id', id); }
+      localStorage.setItem(K + 'n', String(n));
+      R.store = '測試編號 ' + localStorage.getItem(K + 'id') + '，第 ' + localStorage.getItem(K + 'n') + ' 次開啟，' + (navigator.onLine ? '連線中' : '離線');
+      R.store += '，本次由測試頁離線程式提供：' + (served ? '是' : '否');
+      var cold = !sessionStorage.getItem(K + 's'); sessionStorage.setItem(K + 's', '1'); // 重新整理不算，關閉後重開才算
+      // 實際連一次確認真的離線，不只看 navigator.onLine
+      fetch('ping.txt?' + Date.now(), { cache: 'no-store' }).then(function () { return false; }, function () { return true; }).then(function (off) {
+        if (cleared) return;
+        if (off && cold && served && kept) localStorage.setItem(K + 'off', String(+(localStorage.getItem(K + 'off') || 0) + 1));
+        add('，實際連線：' + (off ? '不通' : '可連') + '，原有資料：' + (kept ? '仍在' : '沒有（第一次或已遺失）') + '，離線重開且資料仍在 ' + (localStorage.getItem(K + 'off') || 0) + ' 次');
+      });
+    } catch (e) { R.store = '儲存失敗：' + e.name; }
+    add('');
+  }
+  async function auto() {
+    var L = ['開啟方式：' + (app ? '已安裝 App' : '瀏覽器'), '安全環境：' + window.isSecureContext];
+    try {
+      if (!window.crypto || !crypto.subtle) throw new Error('沒有 Web Crypto');
+      pub = await crypto.subtle.importKey('jwk', PROBE.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      L.push('匯入公鑰：通過');
+      for (var i = 0; i < PROBE.codes.length; i++) L.push('驗證（' + PROBE.codes[i].n + '）：' + (await ver(dec(PROBE.codes[i].c)) ? '通過' : '失敗'));
+      if (!await ver(dec(PROBE.codes[0].c))) throw new Error('原碼驗證不過，不做竄改檢查');
+      var bad = 0, t0 = performance.now();
+      for (i = 0; i < 83; i++) { var b = dec(PROBE.codes[0].c); b[i] ^= 1; if (await ver(b)) bad++; }
+      L.push('竄改 83 處：' + (bad ? '失敗，' + bad + ' 處沒擋下' : '全部擋下') + '（平均 ' + ((performance.now() - t0) / 83).toFixed(1) + ' 毫秒）');
+    } catch (e) { L.push('失敗：' + e.name + ' ' + e.message); }
+    R.auto = L.join('\n'); $('auto').textContent = R.auto; report();
+  }
+  $('cp').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(PROBE.codes[0].c) : Promise.reject(new Error('不支援'))).then(function () { R.copy = '成功'; }, function (e) { R.copy = '失敗 ' + e.name + '，請改用分享'; }).then(function () { $('cp').textContent = '複製測試碼（' + R.copy + '）'; report(); }); };
+  $('sh').onclick = function () { (navigator.share ? navigator.share({ text: PROBE.codes[0].c }) : Promise.reject(new Error('不支援'))).then(function () { R.share = '成功'; }, function (e) { R.share = e.name === 'AbortError' ? '取消' : '失敗 ' + e.message; }).then(function () { $('sh').textContent = '分享測試碼（' + R.share + '）'; report(); }); };
+  $('ck').onclick = async function () {
+    if (!$('src').selectedIndex) { $('pr').textContent = '請先選從哪裡複製'; return; }
+    try { var b = dec($('in').value); R.paste = await ver(b) ? '簽章驗證通過' : '失敗：簽章不符'; } catch (e) { R.paste = '失敗：' + e.message; }
+    $('pr').textContent = R.paste; report();
+  };
+  $('rp').onclick = function () { var t = report(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $('rp').textContent = '已複製，請貼回給開發者'; }, function () { $('out').focus(); $('out').select(); $('rp').textContent = '請手動全選下方文字複製'; }); };
+  $('cl').onclick = async function () {
+    var left = [];
+    cleared = true; $('cl').textContent = '清除中…'; var done = await Promise.race([ready.then(function () { return true; }), new Promise(function (r) { setTimeout(r, 12000, false); })]); // 等註冊完成再清，之後的回呼不再寫入
+    if (!done) left.push('離線程式未確認');
+    try {
+      var g = navigator.serviceWorker && await navigator.serviceWorker.getRegistration('./');
+      if (g && g.scope === HOME && mine(g.active || g.waiting || g.installing)) { await g.unregister(); }
+      if (navigator.serviceWorker && (await navigator.serviceWorker.getRegistrations()).some(function (r) { return r.scope === HOME && mine(r.active || r.waiting || r.installing); })) left.push('離線程式');
+      if (window.caches) { await caches.delete('licprobe-1'); if (await caches.has('licprobe-1')) left.push('快取'); }
+      ['id', 'n', 'off', 'ok'].forEach(function (k) { localStorage.removeItem(K + k); }); sessionStorage.removeItem(K + 's');
+      if (Object.keys(localStorage).some(function (k) { return k.indexOf(K) === 0; })) left.push('資料');
+    } catch (e) { left.push(e.name); }
+    $('cl').textContent = left.length ? '沒有清除乾淨：' + left.join('、') : '已清除，可以關閉並移除主畫面圖示';
+  };
+  store(); auto();
+  ready = (async function () {
+    if (!navigator.serviceWorker) return add('，不支援離線');
+    if (!placed) return add('，不在 _probe-lic 資料夾，未啟用離線');
+    try {
+      var g = await navigator.serviceWorker.getRegistration('./');
+      if (g && g.scope === HOME && !mine(g.active || g.waiting || g.installing)) return add('，這個位置已有其他離線程式，未啟用');
+      g = await navigator.serviceWorker.register('sw.js', { scope: './' });
+      for (var i = 0; i < 100 && !(g.active && g.active.state === 'activated'); i++) await new Promise(function (r) { setTimeout(r, 100); });
+      var good = mine(g.active) && !!await caches.match(HOME, { cacheName: 'licprobe-1' });
+      var live = await fetch('ping.txt?ok' + Date.now(), { cache: 'no-store' }).then(function () { return true; }, function () { return false; });
+      if (good && live && !cleared) localStorage.setItem(K + 'ok', localStorage.getItem(K + 'id'));
+      add(good ? '，離線快取已備妥' : '，離線快取沒有備妥');
+    } catch (e) { add('，離線快取失敗 ' + e.name); }
+  })();
+})();
+</script>
+</body>
+</html>
