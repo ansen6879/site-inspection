@@ -2,7 +2,6 @@
   "name": "開通碼測試（暫時）",
   "short_name": "開通測試",
   "lang": "zh-Hant-TW",
-  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
