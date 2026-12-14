@@ -123,6 +123,7 @@ input:focus, select:focus, button:focus-visible { outline: 3px solid var(--accen
 .banner.st-tol { background: var(--tol-bg); color: var(--tol); }
 .banner.st-fail { background: var(--fail-bg); color: var(--fail); }
 .banner.st-na, .banner.st-partial, .banner.st-info { background: var(--bg); color: var(--muted); }
+.banner.st-calc { background: var(--bg); color: var(--accent); border: 1.5px solid var(--accent); }
 .figbox { margin: 12px 0; border: 1px solid var(--border); border-radius: 10px; padding: 6px; background: var(--bg); overflow: hidden; }
 .extra { font-size: .9em; color: var(--muted); }
 ul.items { list-style: none; margin: 0; padding: 0; }
@@ -131,6 +132,7 @@ ul.items { list-style: none; margin: 0; padding: 0; }
 .ih { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .chip { font-size: .78em; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--card); white-space: nowrap; }
 .st-pass .chip { color: var(--ok); } .st-tol .chip { color: var(--tol); } .st-fail .chip { color: var(--fail); } .st-na .chip, .st-info .chip { color: var(--muted); }
+.st-calc .chip { color: var(--accent); }
 .il { font-weight: 700; }
 .val { margin-top: 2px; }
 .note { font-size: .88em; margin-top: 2px; }
@@ -140,10 +142,15 @@ ul.items { list-style: none; margin: 0; padding: 0; }
 .sumbar { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 4; padding: 10px 16px; font-weight: 800; text-align: center; cursor: pointer; border-top: 1px solid var(--border); }
 .sumbar.st-pass { background: var(--ok-bg); color: var(--ok); } .sumbar.st-tol { background: var(--tol-bg); color: var(--tol); }
 .sumbar.st-fail { background: var(--fail-bg); color: var(--fail); } .sumbar.st-na, .sumbar.st-partial, .sumbar.st-info { background: var(--card); color: var(--muted); }
+.sumbar.st-calc { background: var(--card); color: var(--accent); }
 nav.bot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; background: var(--card); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 nav.bot a { flex: 1; text-align: center; padding: 8px 0; min-height: 56px; color: var(--muted); text-decoration: none; font-size: .82em; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 nav.bot a .ni { font-size: 1.3em; line-height: 1.1; }
 .prose { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 4px 16px 12px; }
+.whatsnew { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+.whatsnew .wn-card { background: var(--bg); color: var(--fg); border-radius: 12px; padding: 16px 18px; max-width: 560px; width: 100%; max-height: 85vh; overflow: auto; }
+.whatsnew .wn-card h3 { margin-top: 0; } .whatsnew .wn-card h4 { margin: .6em 0 .2em; } .whatsnew .wn-card ul { padding-left: 1.2em; margin: .2em 0; }
+.whatsnew .wn-card .btn { width: 100%; margin-top: 8px; }
 .toast { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; z-index: 9; }
 body.with-sum main { padding-bottom: 56px; }
 
@@ -178,3 +185,42 @@ input.bad{border-color:var(--fail)!important;box-shadow:0 0 0 2px var(--fail-bg,
 .chknote { font-size: .9em; color: var(--muted); }
 /* 逾期警示：用一般文字色＋卡片底＋紅框，淺色、深色、高對比模式對比都足夠（Codex 審查 2026-11-22） */
 .chkwarn { color: var(--fg); background: var(--card); border: 2px solid var(--fail); border-left-width: 6px; border-radius: 8px; padding: 8px 10px; font-weight: 600; }
+
+/* 計算工具：小組收合、結果分享 */
+details.calcgrp > summary.grp { cursor: pointer; list-style: revert; padding: 4px 2px; }
+.cat-calc { border-color: var(--muted); }
+.cat-calc .ic { color: var(--accent); }
+.nextbox { margin: .8em 0; }
+details.advset { margin: 10px 0; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; }
+details.advset > summary.advsum { cursor: pointer; list-style: revert; font-size: .9em; color: var(--muted); padding: 4px 2px; }
+details.advset[open] > summary.advsum { margin-bottom: 6px; }
+.sharebar { margin: 14px 0 6px; }
+.sharebtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.sharebtn { flex: 1 1 140px; min-height: 46px; font: inherit; font-weight: 700; color: var(--accent); background: var(--card); border: 1.5px solid var(--accent); border-radius: 10px; padding: 6px 12px; }
+.sharebtn:active { background: var(--bg); }
+.sharetext { width: 100%; box-sizing: border-box; font: inherit; font-size: .9em; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.hint.sm { font-size: .8em; }
+/* 4b：附圖選項（貼法）、材料係數表 */
+.seg.ico button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 1 1 64px; padding: 6px 4px; }
+.seg.ico .layic { width: 36px; height: 36px; display: block; }
+.coefpick { padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.coefpick select { width: 100%; }
+.coeflink { display: inline-block; margin-top: 6px; color: var(--accent); }
+.coefbar, .coefbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.coefset { margin: 8px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow-wrap: anywhere; }
+.coefset .cn { font-weight: 700; }
+.coefset .cf { font-size: .9em; margin-top: 4px; }
+.coefedit, .coefimp { margin: 12px 0; padding: 4px 12px 12px; background: var(--card); border: 1.5px solid var(--accent); border-radius: 14px; overflow-wrap: anywhere; }
+.coefmsg { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--fail-bg); color: var(--fail); overflow-wrap: anywhere; }
+.coefmsg p { margin: 0 0 6px; }
+.coefline { margin: 6px 0; }
+.coeferr { color: var(--fail); font-weight: 700; }
+.coefchk { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+.coefchk input { width: 22px; height: 22px; flex: none; }
+/* 開通頁（離線開通碼） */
+.lic .warn { color: var(--tol); font-weight: 700; }
+.lic .liccode { font-family: ui-monospace, Consolas, monospace; font-size: 1.15em; font-weight: 700; letter-spacing: .04em; word-break: break-all; user-select: all; margin: 4px 0; }
+.lic .lictext { width: 100%; box-sizing: border-box; font: inherit; font-family: ui-monospace, Consolas, monospace; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+.lic .licmsg { min-height: 1.4em; font-weight: 700; }
+.lic .liclist li { margin: 4px 0; }
+.lic .linkbtn { font: inherit; font-size: .9em; color: var(--accent); background: none; border: 0; padding: 4px 8px; margin-left: 6px; text-decoration: underline; min-height: 36px; }

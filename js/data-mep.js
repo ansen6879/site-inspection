@@ -14,7 +14,11 @@
     elec: { name: '用戶用電設備裝置規則', edition: '115.11.04 修正', checked: '2026-11-18' },
     fire: { name: '各類場所消防安全設備設置標準', edition: '113.04.24 修正', checked: '2026-11-18' },
     acc: { name: '建築物無障礙設施設計規範', edition: '108.7.1 生效版', checked: '2026-11-18' },
-    plumb: { name: '建築物給水排水設備設計技術規範', edition: '國土署公布全文（含 4.1.3、4.4.7、4.4.8 修正；修正日期待查證）', checked: '2026-11-18' }
+    plumb: { name: '建築物給水排水設備設計技術規範', edition: '102.12.31 訂定，109.07.10、111.12.29 部分修正', checked: '2026-12-09' },
+    bldg: { name: '建築技術規則建築設計施工編', edition: '115.02.23 修正', checked: '2026-12-14' },
+    osh: { name: '職業安全衛生設施規則', edition: '115.06.30 修正', checked: '2026-12-14' },
+    kg: { name: '幼兒園及其分班基本設施設備標準', edition: '115.07.24 修正', checked: '2026-12-14' },
+    edu: { name: '國民小學及國民中學設施設備基準', edition: '108.07.24 修正', checked: '2026-12-14' }
   };
 
   // ---------- 一般衛生器具與給排水（建築物給水排水設備設計技術規範；依建築技術規則建築設備編第 26 條訂定）----------
@@ -425,6 +429,63 @@
   // 第 146 條第 1 款：步行距離上限（m）[避難層, 其他樓層]
   var EXIT_EXEMPT = { exit: [20, 10], dir: [40, 30], sign: [30, 30] };
 
+  // ---------- 照度（2026-12-14 查證全國法規資料庫原文；單位 lx，「以上」／「不得小於」）----------
+  // emerg：消防標準第 178 條（低照度測定用光電管照度計，地面之水平面照度）
+  // safe：建築技術規則建築設計施工編第 116-3 條（供公眾使用建築物之公共空間，安全維護照明地面照度基準）
+  // work：職業安全衛生設施規則第 313 條照度表（米燭光＝lx；500 至 1000 一列以 500 為下限）
+  // school：幼兒園及其分班基本設施設備標準第 21 條第 1 項第 3 款（室內活動室「平均照度至少五百勒克斯」）；
+  //   國民小學及國民中學設施設備基準第 5 點附件二光環境第 2 點（桌面不低於 500、黑板面不低於 750）。
+  //   普通型高級中等學校設備基準只寫「依現行國家標準辦理」、托嬰中心與大專未訂數值，不列入，改用一般照明輸入。
+  // 一般照明（CNS 12112）：官方只查得到書目、為付費標準，未內建數值，由使用者依圖說、契約或正本輸入
+  var LUX = {
+    emerg: [{ id: 'under', label: '地下建築物之地下通道', lux: 10 }, { id: 'other', label: '其他場所', lux: 2 }],
+    safe: [
+      { id: 'parkIn', label: '停車空間（室內）', lux: 60 }, { id: 'parkOut', label: '停車空間（室外）', lux: 30 },
+      { id: 'drive', label: '車道', lux: 30 }, { id: 'driveIn', label: '車道出入口', lux: 100 },
+      { id: 'stair', label: '安全梯間', lux: 60 }, { id: 'wc', label: '公共廁所', lux: 100 },
+      { id: 'path', label: '基地內通路', lux: 60 }, { id: 'evacDoor', label: '避難層出入口', lux: 100 }
+    ],
+    school: [
+      { id: 'kgRoom', label: '幼兒園室內活動室', lux: 500, avg: true, basis: '幼兒園及其分班基本設施設備標準第 21 條第 1 項第 3 款' },
+      { id: 'eduDesk', label: '國中小教學空間桌面', lux: 500, meas: 'desk', uni: 0.7, measN: 9, basis: '國民小學及國民中學設施設備基準第 5 點附件二光環境第 2 點' },
+      { id: 'eduBoard', label: '國中小黑板面', lux: 750, meas: 'board', uni: 0.7, measN: 7, basis: '國民小學及國民中學設施設備基準第 5 點附件二光環境第 2 點' }
+    ],
+    // schoolRef：教育部 115.5.13 函檢送「學校健康照明改善參考手冊」表 15（第 55 頁，參考來源 CNS 12112）各空間參考值，非法規（使用者 2026-12-14 決定加入）；
+    //   表中幼兒園等場所 500、教室 500、黑板 750 與上方法規列重複，不再列入
+    schoolRef: [
+      { id: 'tNight', label: '夜校教室、成人教育教室', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tHall', label: '演講廳', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tBench', label: '實習桌（講座廳除外）', lux: 500, ref: true, note: '手冊備註：於講座廳 750 lx，請改選「講座廳實習桌」', basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tBenchLec', label: '講座廳實習桌', lux: 750, ref: true, note: '手冊表 15 實習桌備註：於講座廳 750 lx', basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tArt', label: '美術、手工教室', lux: 750, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tArtSch', label: '美術學校美術室', lux: 750, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tDraw', label: '製圖室', lux: 750, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tLab', label: '實習室、實驗室', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tShop', label: '教學實習工廠', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tMusic', label: '音樂練習室', lux: 300, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tPC', label: '電腦教室', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tLang', label: '語言實習室', lux: 300, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tPrep', label: '準備室、討論室', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tAssy', label: '學生討論室、集合廳', lux: 200, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tStaff', label: '教師辦公室', lux: 300, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tGym', label: '體育館、游泳池', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tShelf', label: '圖書館書架', lux: 200, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tRead', label: '圖書館閱讀區', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' },
+      { id: 'tDesk', label: '圖書館櫃檯', lux: 500, ref: true, basis: '教育部「學校健康照明改善參考手冊」表 15（參考來源 CNS 12112）' }
+    ],
+    work: [
+      { id: 'w20', label: '室外走道、室外一般照明（全面照明）', lux: 20 },
+      { id: 'w50', label: '走道、樓梯、倉庫、儲藏室堆置粗大物件處所；搬運粗大物件（全面照明）', lux: 50 },
+      { id: 'w100a', label: '機械及鍋爐房、升降機、裝箱、精細物件儲藏室、更衣室、盥洗室、廁所等（全面照明）', lux: 100 },
+      { id: 'w100b', label: '須粗辨物體，如半完成鋼鐵產品、配件組合等初步整理工業製造（局部照明）', lux: 100 },
+      { id: 'w200', label: '須細辨物體，如零件組合、粗車床、普通檢查及產品試驗等（局部照明）', lux: 200 },
+      { id: 'w300a', label: '須精辨物體，如細車床、較詳細檢查及精密試驗等（局部照明）', lux: 300 },
+      { id: 'w300b', label: '一般辦公場所（全面照明）', lux: 300 },
+      { id: 'w500', label: '須極細辨物體而有較佳對襯，如精密組合、精細檢查等（局部照明，500 至 1000）', lux: 500 },
+      { id: 'w1000', label: '須極精辨物體而對襯不良，如極精細儀器組合、印刷品校對等（局部照明）', lux: 1000 }
+    ]
+  };
+
   SC.data.MEP = {
     SOURCES: SOURCES, WIRES: WIRES, CONDUITS: CONDUITS, cablePct: cablePct,
     GROUND: GROUND, GROUND_THIRD: GROUND_THIRD, ELCB: ELCB, INSUL: INSUL, INSUL_NEW: INSUL_NEW, LEAK_MAX: LEAK_MAX,
@@ -433,7 +494,8 @@
     ACC_ITEMS: ACC_ITEMS, ACC_FIXTURES: ACC_FIXTURES, ACC_EXACT_TOL: ACC_EXACT_TOL,
     SUPPLY_MIN: SUPPLY_MIN, MAX_FLOW: MAX_FLOW, DESIGN_FIXTURES: DESIGN_FIXTURES, PLUMB_ITEMS: PLUMB_ITEMS,
     EXIT_KINDS: EXIT_KINDS, EXIT_GRADES: EXIT_GRADES, EXIT_CD: EXIT_CD, exitGrade: exitGrade, EXIT_RANGE: EXIT_RANGE, exitK: exitK, EXIT_HARD: EXIT_HARD,
-    EXIT_PLACES: EXIT_PLACES, EXIT_DIM: EXIT_DIM, EXIT_LUX: EXIT_LUX, EXIT_BATT: EXIT_BATT, EXIT_EXEMPT: EXIT_EXEMPT
+    EXIT_PLACES: EXIT_PLACES, EXIT_DIM: EXIT_DIM, EXIT_LUX: EXIT_LUX, EXIT_BATT: EXIT_BATT, EXIT_EXEMPT: EXIT_EXEMPT,
+    LUX: LUX
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = SC.data.MEP;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

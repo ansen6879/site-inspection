@@ -44,8 +44,9 @@
 
   // 單一量測值與合格範圍（接地、絕緣）
   // exact：定值 ± 誤差，軸只取該值附近（±6 倍誤差）以免刻度擠在一起
-  function gaugeRow(y, label, lo, hi, m, st, unit, W, exact) {
-    var x0 = 30, x1 = W - 30, b = '', from = 0, top;
+  // fmt：刻度與實測值的顯示格式（未給時取一位小數）
+  function gaugeRow(y, label, lo, hi, m, st, unit, W, exact, fmt) {
+    var x0 = 30, x1 = W - 30, b = '', from = 0, top, F = fmt || f1;
     if (exact) { var c = (lo + hi) / 2, w = (hi - lo) * 3; from = c - w; top = c + w; if (isNum(m)) { from = Math.min(from, m - w / 6); top = Math.max(top, m + w / 6); } }
     else top = isFinite(hi) ? Math.max(hi * 1.6, isNum(m) ? m * 1.15 : 0, lo * 1.6) : Math.max(lo * 4, isNum(m) ? m * 1.2 : 0, 1);
     var sc = (x1 - x0) / ((top - from) || 1);
@@ -55,13 +56,13 @@
     b += rect(X(Math.max(lo, from)), y + 12, X(isFinite(hi) ? hi : top) - X(Math.max(lo, from)), 22, 'z-ok');
     if (exact) b += text(X((lo + hi) / 2), y + 52, f1((lo + hi) / 2) + ' ± ' + f1((hi - lo) / 2), 'lbl xs');
     else {
-      if (lo > 0) b += text(X(lo), y + 52, f1(lo), 'lbl xs');
-      if (isFinite(hi)) b += text(X(hi), y + 52, f1(hi), 'lbl xs');
+      if (lo > 0) b += text(X(lo), y + 52, F(lo), 'lbl xs');
+      if (isFinite(hi)) b += text(X(hi), y + 52, F(hi), 'lbl xs');
     }
     if (isNum(m)) {
       var xm = X(m);
       b += line(xm, y + 6, xm, y + 40, 'prof ' + stCls(st));
-      b += text(Math.min(Math.max(xm, x0 + 60), x1 - 60), y + 70, '實測 ' + f1(m) + (unit ? ' ' + unit : ''), 'lbl sm ' + stCls(st));
+      b += text(Math.min(Math.max(xm, x0 + 60), x1 - 60), y + 70, '實測 ' + F(m) + (unit ? ' ' + unit : ''), 'lbl sm ' + stCls(st));
     }
     return b;
   }
@@ -174,7 +175,7 @@
       return svg(W, 26 + rows.length * 92, b, '免設判定示意圖');
     }
     if (f.kind === 'dirStair' || f.kind === 'aud') {
-      return svg(W, 120, gaugeRow(26, (f.kind === 'aud' ? '觀眾席通道地面照度' : '樓梯級面、坡道表面照度') + '（綠色＝合格，lx）', f.luxMin, Infinity, f.lux, stOf(r.items, 'lux'), 'lx', W), '照度示意圖');
+      return svg(W, 120, gaugeRow(26, (f.kind === 'aud' ? '觀眾席通道地面照度' : '樓梯級面、坡道表面照度') + '（綠色＝合格，lx）', f.luxMin, Infinity, f.lux, stOf(r.items, 'lux'), 'lx', W, false, luxFmt), '照度示意圖');
     }
     var H = 250, x0 = 70, x1 = W - 30, yc = 120, st = stCls(stOf(r.items, 'range'));
     var f2 = function (v) { return String(Math.round(v * 100) / 100); }; // 與判定同精度，避免門檻與略超限值顯示相同
@@ -192,7 +193,21 @@
     return svg(W, H, b, (f.kind === 'exit' ? '出口標示燈' : '避難方向指示燈') + '有效範圍示意圖');
   }
 
+  // 照度：判定值（最小或平均）與規定照度數值條
+  // 照度可小於 1 lx（規定值下限 0.01）：小於 1 時取 2 位有效數字並以一般小數表示（不用科學記號），避免刻度與實測顯示成 0；1 以上沿用一位小數
+  function luxFmt(v) {
+    if (v === 0 || !(Math.abs(v) < 1)) return f1(v);
+    var d = Math.min(20, 1 - Math.floor(Math.log10(Math.abs(v))));
+    return v.toFixed(d).replace(/\.?0+$/, '');
+  }
+  function lux(r) {
+    var f = r.fig, W = 640;
+    if (!isNum(f.req)) return svg(W, 80, text(W / 2, 45, '請選擇類別與場所，或輸入規定照度', 'lbl'), '照度');
+    return svg(W, 120, gaugeRow(26, (f.mode === 'avg' ? '平均照度' : '最小照度（每一測點）') + '（綠色＝' + (f.ref ? '達參考值' : '合格') + '，lx）', f.req, Infinity, f.m, f.st, 'lx', W, false, luxFmt), '照度示意圖');
+  }
+
   var S = SC.svg;
+  S.lux = lux;
   S.exitSign = exitSign;
   S.conduit = conduit; S.gauge = gauge; S.bands = bands; S.sprinkler = sprinkler; S.detector = detector;
   if (typeof module !== 'undefined' && module.exports) module.exports = S;

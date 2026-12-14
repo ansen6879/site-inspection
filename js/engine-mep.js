@@ -655,7 +655,137 @@
     return result(items, { grade: grade, allow: allow, tbl: tbl, kh: kh }, f);
   }
 
+  // ---------- 照度（2026-12-14 使用者決定新增）----------
+  // 規定值：消防標準第 178 條、建築技術規則建築設計施工編第 116-3 條、職安設施規則第 313 條；一般照明與自訂由使用者輸入。
+  // 多測點判定方式由現場選擇（使用者決定）：each 每一測點都要達到（以最小值判定，預設）；avg 以平均值判定。
+  // 法規只寫「…以上」「不得小於」，未規定取每點或平均。法規限值，不套用許可差。
+  var LUX_CAT = {
+    emerg: { list: 'emerg', key: 'emPlace', basis: '消防標準第 178 條', ask: '請選擇場所（地下建築物之地下通道或其他場所）', name: '緊急照明燈' },
+    safe: { list: 'safe', key: 'safePlace', basis: '建築技術規則建築設計施工編第 116-3 條', ask: '請選擇空間', name: '安全維護照明' },
+    work: { list: 'work', key: 'workRow', basis: '職業安全衛生設施規則第 313 條', ask: '請選擇場所或作業別', name: '工作場所' },
+    school: { list: 'school', more: 'schoolRef', key: 'schoolRow', basis: '幼兒園及其分班基本設施設備標準、國民小學及國民中學設施設備基準', ask: '請選擇場所', name: '學校、幼兒園' },
+    general: { basis: '依圖說、契約或 CNS 12112（室內工作場所照明）', name: '一般照明' },
+    custom: { basis: '依圖說或契約', name: '自訂規定值' }
+  };
+  var LUX_CNS = '參考 CNS 5065（77.10.15 修訂，110.12.06 確認）';
+  var LUX_CNS_COMMON = '照度計依量測重要程度選用 CNS 5119 規定等級，放電燈點亮 30 分鐘以上（LED 未規定，讀值穩定後再量）；CNS 5065 平均照度依角點、邊點、內點加權，本工具為算術平均（概略值）';
+  // 教育部「學校健康照明改善參考手冊」（115.5.13 函檢送；手冊自述僅供參考）：量測方法與均勻度建議值只作參考，不列入判定
+  var LUX_MOE = '教育部「學校健康照明改善參考手冊」（115.5.13 臺教資(六)字第1152701497號函檢送）';
+  var LUX_MOE_MEAS = {
+    desk: '法規未規定量測方法；可參考教育部手冊驗收規範：教室範圍內由牆面內縮 2 m，或左右 1 m、前後 2 m，定 A、C、G、I 四角點，取其中間點 B、D、H、F 及教室中心點 E 共 9 點，照度計光偵測面與桌面平行，量離地 80±5 cm 的水平照度，平均照度＝(A＋C＋G＋I＋2B＋2D＋2H＋2F＋4E)÷16，手冊要求使用經 TAF 認證實驗室校正的照度計，並由 TAF 認證實驗室測試。手冊附錄二另列不同權重（÷36），兩處不一致，以契約或圖說指定為準。本工具為算術平均（概略值）',
+    board: '法規未規定量測方法；可參考教育部手冊驗收規範：照度計光偵測面與黑板面平行，黑板中心點為 D，中心軸線上下 30 cm 為 C、E，由 C、E 左右各延伸 1 m 為 A、F 及 B、G，共 7 點取平均值'
+  };
+  var LUX_MAX = 200000, LUX_REQ_MIN = 0.01; // 晴天戶外直射日光約 10 萬 lx；超過視為輸入錯誤
+  // 法條只寫「地面照度…以上／不得小於」、不得以高照度點抵銷低照度點者，固定每一測點判定（2026-12-14 使用者決定）
+  var LUX_EACH_ONLY = { emerg: true, safe: true };
+  // 測點讀值所屬的量測對象（類別｜場所）；切換後舊讀值不得直接用來判定新對象
+  function luxKey(i) {
+    var c = Object.prototype.hasOwnProperty.call(LUX_CAT, i.cat) ? LUX_CAT[i.cat] : null;
+    if (!c) return '';
+    return i.cat + '|' + (c.list && typeof i[c.key] === 'string' ? i[c.key] : '');
+  }
+  // 類別的場所清單（學校另接手冊表 15 參考值）
+  function luxRows(c) { return M.LUX[c.list].concat(c.more ? M.LUX[c.more] : []); }
+  function luxIncomplete(key) {
+    var p = String(key).split('|'), c = Object.prototype.hasOwnProperty.call(LUX_CAT, p[0]) ? LUX_CAT[p[0]] : null;
+    return !c || (!!c.list && !p[1]);
+  }
+  function luxLabel(key) {
+    var p = String(key).split('|'), c = Object.prototype.hasOwnProperty.call(LUX_CAT, p[0]) ? LUX_CAT[p[0]] : null;
+    if (!c) return '先前的類別';
+    var row = c.list ? luxRows(c).filter(function (x) { return x.id === p[1]; })[0] : null;
+    return c.name + (row ? '：' + row.label : '');
+  }
+  function lux(i) {
+    var items = [], c = LUX_CAT[i.cat], req = NaN, place = '', row = null;
+    if (!c || !Object.prototype.hasOwnProperty.call(LUX_CAT, i.cat)) return result([mk({ key: 'cat', label: '照度類別', status: 'na', unit: '', note: '請選擇照度類別' })], {}, { req: NaN });
+    if (c.list) {
+      row = luxRows(c).filter(function (x) { return x.id === i[c.key]; })[0] || null;
+      if (row) { req = row.lux; place = row.label; }
+      else items.push(mk({ key: c.key, label: c.name + '：場所', status: 'na', unit: '', note: c.ask, basis: c.basis }));
+    } else if (isNum(i.req) && i.req >= LUX_REQ_MIN && i.req <= LUX_MAX) req = i.req;
+    else items.push(mk({ key: 'req', label: '規定照度', status: 'na', unit: 'lx', note: '請輸入規定照度（' + LUX_REQ_MIN + '～' + LUX_MAX + ' lx）', basis: c.basis }));
+    var vals = [], neg = false, big = false, bad = false;
+    (Array.isArray(i.pts) ? i.pts : []).forEach(function (p, k) {
+      if (!p) return;
+      if (p.__bad && typeof p.__bad === 'object' && p.__bad.lux !== undefined) { bad = true; return; }
+      if (typeof p.lux === 'number' && !isNaN(p.lux) && !isFinite(p.lux)) { big = true; return; }
+      if (p.lux !== null && p.lux !== undefined && typeof p.lux !== 'number') { bad = true; return; } // 草稿被改成字串等：畫面會顯示該值，不可略過
+      if (!isNum(p.lux)) return;
+      if (p.lux < 0) { neg = true; return; }
+      if (p.lux > LUX_MAX) { big = true; return; }
+      vals.push({ name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : '第 ' + (k + 1) + ' 點', lux: p.lux });
+    });
+    if (neg) items.push(mk({ key: 'neg', label: '照度不得為負', status: 'na', unit: '', note: '有測點照度為負值，請重新量測輸入' }));
+    if (big) items.push(mk({ key: 'big', label: '照度超出合理範圍', status: 'na', unit: '', note: '有測點照度超過 ' + LUX_MAX + ' lx，請確認輸入' }));
+    if (bad) items.push(mk({ key: 'badPt', label: '測點格式錯誤', status: 'na', unit: '', note: '有測點照度不是有效數字，請修正後再判定' }));
+    // 每一測點記下讀值輸入時的量測對象（p.__for）；與目前不符者暫停判定
+    var cur = luxKey(i), staleRows = (Array.isArray(i.pts) ? i.pts : []).filter(function (p) { return p && isNum(p.lux) && p.__for !== undefined && (typeof p.__for !== 'string' || p.__for !== cur); });
+    var stale = staleRows.length > 0;
+    if (stale) items.push(mk({ key: 'switch', label: '量測對象已切換', status: 'na', unit: '', note: staleRows.length + ' 個測點的讀值是在「' + luxLabel(staleRows[0].__for) + '」時輸入的；請重新量測並重新輸入這些讀值（貼上相同數值時請先清空再輸入），或刪除這些測點後再判定' }));
+    if (!vals.length) items.push(mk({ key: 'pts', label: '測點照度', status: 'na', unit: 'lx', note: '請輸入至少一個測點照度' }));
+    var mode = !LUX_EACH_ONLY[i.cat] && i.judge === 'avg' ? 'avg' : 'each', min = NaN, avg = NaN;
+    if (vals.length) {
+      min = Infinity;
+      // 補償加總（Neumaier），避免大量測點累加誤差讓相同讀值的平均落在門檻下方；不另外取位
+      var sum = 0, comp = 0;
+      vals.forEach(function (x) {
+        if (x.lux < min) min = x.lux;
+        var t = sum + x.lux;
+        comp += Math.abs(sum) >= Math.abs(x.lux) ? (sum - t) + x.lux : (x.lux - t) + sum;
+        sum = t;
+      });
+      avg = (sum + comp) / vals.length;
+    }
+    var basis = (row && row.basis ? row.basis : c.basis) + (place ? '（' + place + '）' : ''), main = null;
+    var ok = vals.length && isNum(req) && !neg && !big && !bad && !stale;
+    if (ok) {
+      if (mode === 'each') {
+        var low = vals.filter(function (x) { return x.lux < req - EPS; }).map(function (x) { return x.name + '（' + x.lux + ' lx）'; });
+        main = minItem('min', '最小照度（每一測點須達規定，' + vals.length + ' 點' + (LUX_EACH_ONLY[i.cat] ? '' : '；依所選判定方式') + '）', min, req, 0, basis, '', low.length ? '未達規定：' + low.join('、') : '');
+      } else {
+        main = minItem('avg', '平均照度（算術平均，' + vals.length + ' 點）', avg, req, 0, basis, '', '');
+        if (main.status === 'fail' && r2(avg) >= req) main.note = '平均未達規定，比規定少 ' + Number((req - avg).toPrecision(2)) + ' lx（顯示值已四捨五入）';
+        else main.note = '算術平均為概略值；正式的平均照度依 CNS 5065 角點、邊點、內點加權計算';
+      }
+      if (row && row.ref) {
+        main.label = main.label.replace('須達規定', '須達參考值') + '（對照手冊參考值，非法規）'; main.ref = true;
+        main.note = main.note.replace(/^未達規定：/, '未達參考值：').replace('平均未達規定，比規定少', '平均未達參考值，比參考值少');
+      }
+      main.unit = 'lx'; main.tolNote = row && row.ref ? '參考值（非法規），不套用許可差' : NO_TOL;
+      items.push(main);
+      items.push(infoItem('ref', mode === 'each' ? '平均照度（參考）' : '最小照度（參考）',
+        (mode === 'each' ? '平均 ' + r2(avg) : '最小 ' + r2(min)) + ' lx；均勻度（最小／平均）' + (avg > 0 ? r2(min / avg) : '—') + '，法規未訂數值，僅供參考'));
+      if (row && isNum(row.uni) && avg > 0) {
+        var uv = min / avg, uLow = uv < row.uni - EPS;
+        var uReq = '教育部手冊的教室光環境品質要求（設計模擬階段建議值）為 ' + row.uni + ' 以上';
+        items.push(infoItem('uni', '均勻度（手冊建議，參考）', vals.length < 2 ? '只有 1 點，無法評估均勻度（手冊採 ' + row.measN + ' 點量測）；' + uReq + '。手冊非法規，不列入判定' :
+          '均勻度（最小／平均）' + r2(uv) + '；' + uReq + '，' + (uLow ? '本次未達' + (r2(uv) >= row.uni ? '（顯示值已四捨五入）' : '') : '本次已達') + (vals.length < row.measN ? '（手冊採 ' + row.measN + ' 點量測，本次只有 ' + vals.length + ' 點）' : '') + (row.meas === 'desk' ? '；手冊第 103 頁另寫桌面均勻度 0.5 以上，兩處不一致' : '') + '。手冊非法規，不列入判定' + (row.meas === 'desk' ? '；本工具平均為算術平均（概略值）' : ''), LUX_MOE + '第肆章一、(四)第 ' + (row.meas === 'board' ? 2 : 1) + ' 點'));
+      }
+    } else if (vals.length && !neg && !big && !bad) {
+      items.push(infoItem('stat', '實測摘要', '最小 ' + r2(min) + ' lx、平均 ' + r2(avg) + ' lx（' + vals.length + ' 點）；' + (stale ? '尚未確認讀值屬於目前的量測對象' : '請先選擇場所或輸入規定照度再判定')));
+    }
+    if (i.cat === 'emerg') items.push(infoItem('measure', '量測方法', '使用低照度測定用光電管照度計，量測地面之水平面照度；走廊曲折點處應增設緊急照明燈', '消防標準第 178 條'));
+    else if (i.cat === 'school') {
+      if (row && row.ref) items.push(infoItem('refNote', '參考值說明', '本項規定照度為教育部手冊表 15 的參考值（參考來源 CNS 12112），非法規；契約、圖說另有規定時依其規定。表列照度未註明以每一測點或平均判定，判定方式依契約或圖說選擇' + (row.note ? '；' + row.note : ''), row.basis));
+      if (row && row.ref) items.push(infoItem('measure', '量測方法（參考）', '法規未規定量測方法；可參考 CNS 5065：無特別規定時，室內量測面離地 80±5 cm；有作業面時為作業面上 5 cm 以內，' + LUX_CNS_COMMON, LUX_CNS));
+      else if (row && LUX_MOE_MEAS[row.meas]) items.push(infoItem('measure', '量測方法（參考）', LUX_MOE_MEAS[row.meas], LUX_MOE + '第肆章二、(六)第 ' + (row.meas === 'board' ? 4 : 3) + ' 點'));
+      else items.push(infoItem('measure', '量測方法（參考）', '法規未規定量測方法；可參考 CNS 5065：桌面量作業面上 5 cm 以內、黑板量鉛直面照度，' + LUX_CNS_COMMON, LUX_CNS));
+      items.push(infoItem('manual', '教育部參考手冊', '教育部 114.5.27 臺教資(六)字第1142701531號函已停止適用「學校照明節能改善參考手冊」（101 年版），勿再引用其測點與數值；現行為 115.5.13 臺教資(六)字第1152701497號函檢送的「學校健康照明改善參考手冊」，手冊自述僅供參考，實際依最新國家標準、政府採購法及相關法規辦理'));
+    }
+    else if (i.cat === 'safe') items.push(infoItem('measure', '量測方法', '量測地面照度（地面照度基準）；法規未規定照度計種類', '建築技術規則建築設計施工編第 116-3 條'));
+    else items.push(infoItem('measure', '量測方法（參考）', '法規未規定量測方法；可參考 CNS 5065：無特別規定時，室內量測面離地 80±5 cm、室外為地面上 15 cm 以下；有作業面時為作業面上 5 cm 以內，局部照明依作業性質量水平、鉛直或傾斜面，' + LUX_CNS_COMMON, LUX_CNS));
+    if (row && row.avg && mode === 'each' && ok) items.push(infoItem('avgLaw', '判定方式', '法條明定「平均照度」至少 ' + req + ' lx；本工具算術平均 ' + r2(avg) + ' lx' + (avg < req - EPS && r2(avg) >= req ? '（比規定少 ' + Number((req - avg).toPrecision(2)) + ' lx，顯示值已四捨五入）' : '') + ' 為概略值，正式的平均照度依 CNS 5065 角點、邊點、內點加權計算。上方為所選「每一測點」判定（較嚴）', row.basis));
+    if (i.cat === 'work') items.push(infoItem('even', '採光照明', '光線分佈均勻、明暗比適當；避免光線刺目、眩耀；自然採光不足時以人工照明補足', '職業安全衛生設施規則第 313 條第 2、3、6 款'));
+    var st = main ? main.status : 'na';
+    // 表 15 參考值：總結、逐項狀態、示意圖與分享改用「達／未達參考值」（ChatGPT 審查：避免只看摘要誤認為法規判定）
+    var res = result(items, { req: req, min: min, avg: avg, n: vals.length }, { req: req, m: ok ? (mode === 'avg' ? avg : min) : NaN, mode: mode, st: st, ref: !!(row && row.ref) });
+    if (row && row.ref) res.ref = true;
+    return res;
+  }
+
   var E = SC.engine;
+  E.lux = lux; E.luxKey = luxKey; E.luxIncomplete = luxIncomplete;
   E.plumbing = plumbing; E.exitSign = exitSign;
   E.conduitFill = conduitFill; E.groundRes = groundRes; E.insulation = insulation;
   E.sprinkler = sprinkler; E.detector = detector; E.accessible = accessible;

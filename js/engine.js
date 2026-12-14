@@ -219,7 +219,7 @@
         items.push(maxItem('x0', '第一支閉合箍筋距柱面', i.x0, 5, 0, '規範 18.3.4.4', ''));
         items.push(minItem('zone', '閉合箍筋（加密區）長度', i.L1, 2 * i.h, pctAllow(2 * i.h), '規範 18.3.4.1（2 倍梁深）', '未列於 RC04-7，採 ±5%'));
         items.push(maxItem('s1', '加密區間距', i.s1, smax, tolS.plus, '規範 18.3.4.4（d/4、15cm、' + k + 'db 取小值）', tolS.src,
-          'd/4 = ' + r1(i.d / 4) + '，15，' + k + '×' + r2(dl) + ' = ' + r1(k * dl)));
+          'd/4 = ' + (isNum(i.d) ? r1(i.d / 4) : '—') + '，15，' + k + '×' + (isNum(dl) ? r2(dl) + ' = ' + r1(k * dl) : 'db = —')));
         items.push(maxItem('s2', '非加密區間距', i.s2, i.d / 2, tolS.plus, '規範 18.3.4.6（d/2）', tolS.src));
         items.push(boolItem('hook', '閉合箍筋彎鉤', isNum(i.hookAngle) ? i.hookAngle >= 135 : null, '規範 18.3.4.3、25.3.2（耐震彎鉤 135°）', '', isNum(i.hookAngle) ? i.hookAngle + '°' : '—', '135°'));
         items.push(minItem('ext', '彎鉤直線延伸長度', i.hookExt, hookExtReq(i.tieBar, 135), pctAllow(hookExtReq(i.tieBar, 135)), '規範 25.3.2；RC04-3（6db 且 ≥ 7.5cm）', '未列於 RC04-7，採 ±5%'));
@@ -296,11 +296,12 @@
 
   // ---------- 05 主筋淨間距 ----------
   function clearSpacing(i) {
-    var items = [], d = db(i.bar), ag = isNum(i.dagg) ? i.dagg : 0;
+    // 粒徑未填時規定值無法確定（4/3 粒徑可能為控制值），判定為待輸入，不以 0 代入
+    var items = [], d = db(i.bar), ag = isNum(i.dagg) && i.dagg >= 0 ? i.dagg : NaN;
     var req = i.member === 'column' ? Math.max(4, 1.5 * d, 4 / 3 * ag) : Math.max(2.5, d, 4 / 3 * ag);
     items.push(minItem('clear', '同層鋼筋淨間距', i.measured, req, D.TOL.clearSpacing.minus,
       i.member === 'column' ? '規範 25.2.3（4cm、1.5db、4/3 粒料粒徑 取大值）' : '規範 25.2.1（2.5cm、db、4/3 粒料粒徑 取大值）', D.TOL.clearSpacing.src,
-      '粒料最大粒徑 ' + (ag ? ag + ' cm' : '未填') ));
+      isNum(ag) ? '粒料最大粒徑 ' + ag + ' cm' : '請輸入粗粒料最大粒徑（規定值與粒徑有關）'));
     if (i.member !== 'column' && isNum(i.layer)) items.push(minItem('layer', '上下層鋼筋淨距', i.layer, 2.5, D.TOL.clearSpacing.minus, '規範 25.2.2；RC04-5 附註2（上下層須對齊）', D.TOL.clearSpacing.src));
     return result(items, { req: req }, { req: req, measured: i.measured, db: d, member: i.member });
   }
@@ -410,7 +411,7 @@
     // 水平距離須為正數（負距離會把逆坡變成順坡）
     if (isNum(i.dist) && i.dist <= 0) return result([mk({ key: 'slope', label: '實際坡度（A→B）', status: 'na', unit: '', note: 'A→B 水平距離須為正數' })], {}, { reqS: reqS });
     var items = [mk({ key: 'slope', label: '實際坡度（A→B）', measured: s, required: reqS, unit: 'slope', op: '≥', status: judgeSlope(s, reqS),
-      basis: '依圖說規定坡度 1/' + i.n, tolNote: '未列於 RC04-7，採 ±5%', note: s < -EPS ? '逆坡：B 點高於 A 點 ' + r1(-drop) + ' cm' : '落差 ' + r1(drop) + ' cm／距離 ' + r2(i.dist / 100) + ' m' })];
+      basis: '依圖說規定坡度 1/' + i.n, tolNote: '未列於 RC04-7，採 ±5%', note: !isNum(s) ? '' : s < -EPS ? '逆坡：B 點高於 A 點 ' + r1(-drop) + ' cm' : '落差 ' + r1(drop) + ' cm／距離 ' + r2(i.dist / 100) + ' m' })];
     return result(items, { drop: drop, slope: s }, { pts: [{ name: 'A', x: 0, z: i.elevA }, { name: 'B', x: i.dist, z: i.elevB }], reqS: reqS });
   }
   // 讀數換算高程：method = elev／tape（版下量：樓版往下量至管頂，越大越低）／tapeUp（管下量：管底往下量至樓版，越大越高）／level（水準儀，第 0 點讀數視為後視）

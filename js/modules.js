@@ -545,9 +545,62 @@
       },
       run: function (o) { return E.plumbing(o); },
       fig: function (r, o) { return r.fig.slope ? G.slope(r, o) : G.bands(r, o); }
+    },
+    {
+      // 照度（2026-12-14 使用者決定：四種類別、多測點判定方式現場選擇、不需開通）；依據依類別不同，列於各項
+      id: 'lux', group: 'mep', icon: '☀', title: '照度', desc: '緊急照明燈、安全維護照明、工作場所、學校與幼兒園、一般照明（依圖說）',
+      basis: '依 ' + [['fire', '第 178 條'], ['bldg', '第 116-3 條'], ['osh', '第 313 條'], ['kg', '第 21 條'], ['edu', '第 5 點附件二']].map(function (x) { var s = P.SOURCES[x[0]]; return s.name + x[1] + '（' + s.edition + '，查核 ' + s.checked + '）'; }).join('、') + '；學校參考值依教育部「學校健康照明改善參考手冊」（115.5.13 函檢送，非法規）；一般照明與自訂依圖說或契約',
+      fields: (function () {
+        var IS = function (c) { return function (v) { return v.cat === c; }; };
+        return [
+          { k: 'cat', t: 'sel', label: '照度類別', opts: [['', '—'], ['emerg', '緊急照明燈（消防標準第 178 條）'], ['safe', '安全維護照明（設計施工編第 116-3 條）'], ['work', '工作場所（職安設施規則第 313 條）'], ['school', '學校、幼兒園（幼兒園設施設備標準、國中小設施設備基準）'], ['general', '一般照明（依圖說、契約或 CNS 12112）'], ['custom', '自訂規定值']], def: '' },
+          { k: 'emPlace', t: 'seg', label: '場所', opts: P.LUX.emerg.map(function (x) { return [x.id, x.label + ' ' + x.lux + ' lx']; }), def: '', show: IS('emerg'), hint: '地面之水平面照度：地下建築物之地下通道 10 lx 以上，其他場所 2 lx 以上' },
+          { k: 'safePlace', t: 'sel', label: '空間（供公眾使用建築物之公共空間）', opts: [['', '—']].concat(P.LUX.safe.map(function (x) { return [x.id, x.label + '（' + x.lux + ' lx）']; })), def: '', show: IS('safe') },
+          { k: 'workRow', t: 'sel', label: '場所或作業別', opts: [['', '—']].concat(P.LUX.work.map(function (x) { return [x.id, x.lux + ' lx：' + x.label]; })), def: '', show: IS('work') },
+          { k: 'schoolRow', t: 'sel', label: '場所', opts: [['', '—']].concat(P.LUX.school.map(function (x) { return [x.id, x.label + '（' + x.lux + ' lx）']; }), P.LUX.schoolRef.map(function (x) { return [x.id, '參考｜' + x.label + '（' + x.lux + ' lx）']; })), def: '', show: IS('school'),
+            hint: '前 3 項依法規；「參考｜」開頭為教育部手冊表 15 參考值（參考來源 CNS 12112，非法規）；幼兒園活動室、國中小桌面與黑板請選法規列，高級中等以上學校的教室（500 lx）、黑板（750 lx）請改選「一般照明」輸入。高級中等學校設備基準規定依現行國家標準、托嬰中心與大專未訂數值：可參考手冊表 15，或改選「一般照明」輸入圖說或 CNS 12112 規定值' },
+          { k: 'req', t: 'num', label: '規定照度', unit: 'lx', show: function (v) { return v.cat === 'general' || v.cat === 'custom'; }, hint: '依圖說、契約或 CNS 12112 正本填寫（本工具未內建 CNS 數值）' },
+          { k: 'judge', t: 'seg', label: '多測點判定方式', opts: [['each', '每一測點（最小值）'], ['avg', '平均值']], def: 'each', show: function (v) { return v.cat !== 'emerg' && v.cat !== 'safe'; },
+            hint: '幼兒園活動室法條明定平均照度；其他只寫「照度…以上」者未規定取每點或平均，依圖說、契約或主管機關要求選擇（緊急照明、安全維護照明固定每一測點判定）' },
+          { t: 'h', label: '測點照度（照度計量測）' },
+          { k: 'pts', t: 'rows', label: '測點', addLabel: '＋ 新增測點', cols: [{ k: 'name', t: 'text', label: '測點', w: 3 }, { k: 'lux', t: 'num', label: '照度 lx', w: 3 }],
+            def: [{ name: '1' }, { name: '2' }, { name: '3' }] }
+        ];
+      })(),
+      // 每一測點記下讀值輸入時的量測對象（row.__for）；切換類別或場所後舊讀值暫停判定（ChatGPT 審查 2026-12-14）。
+      // 只有讀值本身改變（row.__seen 與目前值不同）才重新歸屬；改名、增刪列不會讓舊讀值歸到新場所
+      onChange: function (v, k) {
+        var key = E.luxKey(v), rows = Array.isArray(v.pts) ? v.pts : [];
+        if (k === 'pts') {
+          rows.forEach(function (p) {
+            if (!p || typeof p !== 'object') return;
+            var x = typeof p.lux === 'number' && isFinite(p.lux) ? p.lux : null;
+            if (x === null) { delete p.__for; delete p.__seen; return; } // 清空即解除歸屬
+            // 歸屬或已見值型別不對（草稿被改動）時不重新歸屬，維持暫停，須清空後重新輸入
+            var fresh = p.__for === undefined && p.__seen === undefined;
+            if (fresh || (typeof p.__seen === 'number' && typeof p.__for === 'string' && p.__seen !== x)) { p.__for = key; p.__seen = x; }
+          });
+          return null;
+        }
+        if (['cat', 'emPlace', 'safePlace', 'workRow', 'schoolRow'].indexOf(k) < 0) return null;
+        // 讀值輸入時尚未選類別（''），或同一類別尚未選場所：量測對象未定，補選視為同一量測對象；已選的類別不同則不適用
+        rows.forEach(function (p) {
+          if (!p || typeof p.__for !== 'string') return;
+          if (p.__for === '' || (E.luxIncomplete(p.__for) && p.__for.split('|')[0] === v.cat)) p.__for = key;
+        });
+        return null;
+      },
+      run: function (o) { return E.lux(o); }, fig: G.lux
     }
   ];
   MEP_MODULES.forEach(function (m) { MODULES.push(m); });
+  // 計算工具（calc.js，非判定）：Node 測試時自動載入
+  if (!SC.calc && typeof require === 'function') require('./calc.js');
+  if (!SC.calcMep && typeof require === 'function') require('./calc-mep.js');
+  if (!SC.calcCivil && typeof require === 'function') require('./calc-civil.js');
+  if (!SC.calcMat && typeof require === 'function') require('./calc-mat.js');
+  if (!SC.calcFlow && typeof require === 'function') require('./calc-flow.js');
+  if (SC.calc) SC.calc.MODULES.forEach(function (m) { MODULES.push(m); });
   var MEP_PLANNED = [];
 
   // 只保留目前顯示（適用）的欄位值：隱藏的數字欄為 NaN、選項欄為空白、列表為空，避免切換選項後沿用隱藏的舊值
