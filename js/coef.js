@@ -9,7 +9,7 @@
   if (!SC.calcMat && typeof require === 'function') require('./calc-mat.js');
   var MAT = SC.calc.MAT, FIELDS = MAT.FIELDS;
 
-  var KEY = 'sis:coef', VER = 1, MAX_SETS = 200, MAX_NAME = 40, MAX_SRC = 100, MAX_BYTES = 256 * 1024;
+  var KEY = 'sis:coef', PREV_KEY = 'sis:coef:prev', PREV_KEYS = [PREV_KEY, 'sis:coef:prev2'], VER = 1, MAX_SETS = 200, MAX_NAME = 40, MAX_SRC = 100, MAX_BYTES = 256 * 1024;
   var KINDS = { tile: { title: '磁磚', mod: 'calcTile' }, floor: { title: '木地板', mod: 'calcFloor' }, paint: { title: '油漆', mod: 'calcPaint' }, mortar: { title: '水泥砂漿（自訂配比）', mod: 'calcMortar' } };
   var KIND_ORDER = ['tile', 'floor', 'paint', 'mortar'];
   var STATE = { empty: '空', ok: '正常', corrupt: '損壞', newer: '版本較新', error: '無法存取' };
@@ -25,6 +25,16 @@
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function chars(s) { return Array.from(s).length; }
   function kindOk(k) { return typeof k === 'string' && own(KINDS, k); }
+  // YYYY-MM-DD 且為日曆上存在的日期（2026-02-31 不收；v1.0.5 複審 1）。以閏年規則直接計算，不經 Date（Date.UTC 會把 0099 年當成 1999 年；複審 2）
+  function dateOk(s) {
+    if (typeof s !== 'string' || !DATE_RE.test(s)) return false;
+    var y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10);
+    if (m < 1 || m > 12 || d < 1) return false;
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  }
+  // 本機已存的資料：v1.0.4 只要求 YYYY-MM-DD 格式（可能存有 2026-02-31），升級後照樣可讀，不因此鎖住整份係數表（v1.0.5 複審 2）；新匯入仍用 dateOk
+  function storedDateOk(s) { return typeof s === 'string' && DATE_RE.test(s); }
   function keyOf(kind, name) { return kind + '\u0000' + name; }
 
   var idSeq = 0;
@@ -51,7 +61,7 @@
     }
     if (!own(raw, 'fields') || !isObj(raw.fields)) return bad('缺少欄位資料');
     var spec = FIELDS[kind], f = raw.fields, out = {}, keys = Object.keys(f);
-    for (var n = 0; n < keys.length; n++) if (!own(spec, keys[n])) return bad('含不認得的欄位「' + String(keys[n]).slice(0, 20) + '」');
+    for (var n = 0; n < keys.length; n++) if (!own(spec, keys[n])) return bad('含不認得的欄位'); // 不逐字顯示鍵名（v1.0.5）
     var sk = Object.keys(spec);
     for (var i = 0; i < sk.length; i++) {
       var k = sk[i], s = spec[k];
@@ -61,19 +71,22 @@
       else if (!isNum(x) || !s.ok(x)) return bad(s.label + '的值不正確或超出範圍');
       out[k] = x;
     }
+    // 不認得的鍵、格式不符的 updated、識別碼：本機資料與匯入檔都視為無效（v1.0.5 起匯入檔也不再略過；選填欄位出現就驗證）
+    var rk = Object.keys(raw).filter(function (k) { return SET_KEYS.indexOf(k) < 0; });
+    if (rk.length) return bad('含不認得的資料'); // 不逐字顯示鍵名（v1.0.5）
+    if (own(raw, 'updated') && !(opts.keepId ? storedDateOk(raw.updated) : dateOk(raw.updated))) return bad('更新日期格式不正確');
     var id;
     if (opts.keepId) {
       if (!own(raw, 'id') || typeof raw.id !== 'string' || !ID_RE.test(raw.id)) return bad('識別碼不正確');
       id = raw.id;
-      // 本機資料要逐字可重建：不認得的鍵、未去空白的名稱或出處、格式不符的 updated 都視為無效（整表回報損壞、保留原字串），不在下次儲存時悄悄改掉
-      var rk = Object.keys(raw).filter(function (k) { return SET_KEYS.indexOf(k) < 0; });
-      if (rk.length) return bad('含不認得的資料「' + String(rk[0]).slice(0, 20) + '」');
+      // 本機資料要逐字可重建：未去空白的名稱或出處視為無效（整表回報損壞、保留原字串），不在下次儲存時悄悄改掉
       if (raw.name !== nm || (own(raw, 'src') && raw.src !== src)) return bad('名稱或出處前後有空白');
-      if (own(raw, 'updated') && !(typeof raw.updated === 'string' && DATE_RE.test(raw.updated))) return bad('更新日期格式不正確');
+    } else {
+      if (own(raw, 'id') && !(typeof raw.id === 'string' && ID_RE.test(raw.id))) return bad('識別碼不正確'); // 匯入時另給新 id，但格式仍須正確
+      id = newId();
     }
-    else id = newId();
     var set = { id: id, kind: kind, name: nm, src: src, fields: out };
-    if (own(raw, 'updated') && typeof raw.updated === 'string' && DATE_RE.test(raw.updated)) set.updated = raw.updated; // 只收 YYYY-MM-DD，其他不收（不算錯）
+    if (own(raw, 'updated')) set.updated = raw.updated;
     return { set: set };
   }
 
@@ -87,7 +100,7 @@
       if (c.err) return { err: '第 ' + (i + 1) + ' 組：' + c.err };
       if (ids.has(c.set.id)) return { err: '第 ' + (i + 1) + ' 組：識別碼重複' };
       var nk = keyOf(c.set.kind, c.set.name);
-      if (names.has(nk)) return { err: '第 ' + (i + 1) + ' 組：同類別名稱重複（' + c.set.name + '）' };
+      if (names.has(nk)) return { err: '第 ' + (i + 1) + ' 組：同類別名稱重複' }; // 不逐字顯示組名（v1.0.5）
       ids.set(c.set.id, 1); names.set(nk, 1); out.push(c.set);
     }
     return { sets: out };
@@ -103,17 +116,90 @@
     if (o.v > VER) return { state: 'newer', reason: '資料版本 ' + o.v + ' 較新，請更新本工具', raw: raw };
     if (!own(o, 'sets')) return { state: 'corrupt', reason: '缺少係數組清單', raw: raw };
     var extra = Object.keys(o).filter(function (k) { return k !== 'v' && k !== 'sets'; });
-    if (extra.length) return { state: 'corrupt', reason: '含不認得的資料「' + String(extra[0]).slice(0, 20) + '」', raw: raw }; // 不在下次儲存時悄悄丟掉
+    if (extra.length) return { state: 'corrupt', reason: '含不認得的資料', raw: raw }; // 不在下次儲存時悄悄丟掉；不逐字顯示鍵名（v1.0.5）
     var c = checkSets(o.sets);
     if (c.err) return { state: 'corrupt', reason: c.err, raw: raw };
     return { state: 'ok', sets: c.sets, raw: raw };
   }
   function read(storage) {
     var raw;
-    try { raw = storage.getItem(KEY); } catch (e) { return { state: 'error', reason: '瀏覽器不允許讀取本機資料（' + (e && e.name || '錯誤') + '）', raw: null }; }
+    try { raw = storage.getItem(KEY); } catch (e) { return { state: 'error', reason: '瀏覽器不允許讀取本機資料', raw: null }; } // 不帶例外名稱（v1.0.5 複審 1）
     return parseStored(raw);
   }
   function serialize(sets) { return JSON.stringify({ v: VER, sets: sets }); }
+
+  // ---------- 上一份係數表（v1.0.5 資安審查：覆蓋、刪除、匯入前保留，可還原；只提供一份） ----------
+  // 兩個保留位置輪流寫（v1.0.5 複審 1）：每次只寫「不是目前上一份」的那個位置，所以寫入新表失敗時，原本的上一份完整保留。
+  // 位置內容：JSON { at: 遞增整數, raw: 整份係數表原文 }。上一份＝內容正確、與目前係數表不同的位置中 at 最大者。
+  function slotsRead(storage) {
+    var out = [];
+    for (var i = 0; i < PREV_KEYS.length; i++) {
+      var s;
+      try { s = storage.getItem(PREV_KEYS[i]); } catch (e) { return null; }
+      var o = null;
+      if (s !== null && s !== undefined) { try { o = JSON.parse(s); } catch (e) { o = null; } }
+      var ok = isObj(o) && Number.isInteger(o.at) && o.at > 0 && typeof o.raw === 'string';
+      out.push({ k: PREV_KEYS[i], text: s === undefined ? null : s, at: ok ? o.at : 0, raw: ok ? o.raw : null, ok: ok && parseStored(o.raw).state === 'ok' });
+    }
+    return out;
+  }
+  function pickPrev(slots, curRaw) {
+    var best = null;
+    slots.forEach(function (s) { if (s.ok && s.raw !== curRaw && (!best || s.at > best.at)) best = s; });
+    return best;
+  }
+  // 把讀取當時的整份原始字串（baseRaw）寫進「不是目前上一份」的位置並讀回核對；本機已被改過、寫不進去或讀回不符就失敗（呼叫端不得繼續覆蓋）
+  function backup(storage, baseRaw) {
+    if (baseRaw === null || baseRaw === undefined) return { ok: true }; // 本機原本是空的：沒有東西要保留
+    var cur;
+    try { cur = storage.getItem(KEY); } catch (e) { return { ok: false, reason: '無法讀取本機資料' }; }
+    if (cur !== baseRaw) return { ok: false, stale: true, reason: '本機係數表已在其他分頁變更，請重新載入後再操作' };
+    var slots = slotsRead(storage);
+    if (!slots) return { ok: false, reason: '無法讀取上一份係數表，係數表未變更' };
+    var keep = pickPrev(slots, baseRaw), target = null;
+    // 寫入位置：不動目前的上一份；優先用空的、其次內容不正確的、再其次較舊的
+    slots.forEach(function (s) {
+      if (s === keep) return;
+      var r = s.text === null ? 0 : !s.ok ? 1 : 2, tr = !target ? 9 : target.text === null ? 0 : !target.ok ? 1 : 2;
+      if (r < tr || (r === tr && s.at < target.at)) target = s;
+    });
+    var at = Math.max(Date.now(), slots.reduce(function (m, s) { return Math.max(m, s.at); }, 0) + 1);
+    var json = JSON.stringify({ at: at, raw: baseRaw });
+    try { storage.setItem(target.k, json); } catch (e) { return { ok: false, reason: (e && /quota/i.test(e.name + e.message) ? '本機空間不足，' : '') + '無法保留上一份係數表，係數表與原本保留的上一份都未變更' }; }
+    var back;
+    try { back = storage.getItem(target.k); } catch (e) { back = undefined; }
+    if (back !== json) return { ok: false, reason: '上一份係數表保留後讀回不一致，係數表與原本保留的上一份都未變更' };
+    return { ok: true };
+  }
+  // 先保留上一份、成功才寫入新表（所有會改變係數表的操作都經這裡）
+  function commitSafe(storage, baseRaw, sets) {
+    var bs = parseStored(baseRaw);
+    if (bs.state !== 'ok' && bs.state !== 'empty') return { ok: false, reason: '本機係數表狀態為「' + STATE[bs.state] + '」，不寫入' };
+    var c = checkSets(sets);
+    if (c.err) return { ok: false, reason: c.err };
+    var b = backup(storage, baseRaw);
+    if (!b.ok) return b;
+    return commit(storage, baseRaw, sets);
+  }
+  // 讀上一份：{ state, sets?, raw }（state 同 parseStored；讀取失敗為 error；沒有可用的上一份為 empty，保留位置內容不正確為 corrupt）
+  function readPrev(storage) {
+    var cur;
+    try { cur = storage.getItem(KEY); } catch (e) { return { state: 'error', raw: null }; }
+    var slots = slotsRead(storage);
+    if (!slots) return { state: 'error', raw: null };
+    var p = pickPrev(slots, cur);
+    if (p) return parseStored(p.raw);
+    return slots.some(function (s) { return s.text !== null && !s.ok; }) ? { state: 'corrupt', raw: null } : { state: 'empty', sets: [], raw: null };
+  }
+  // 還原上一份：以上一份取代目前（目前內容會成為新的上一份，可再還原回來）
+  // expectRaw：使用者確認的那一份上一份原文（畫面傳入）；目前挑出的上一份不是它就不還原（v1.0.5 複審 3）
+  function restorePrev(storage, baseRaw, expectRaw) {
+    var p = readPrev(storage);
+    if (p.state !== 'ok') return { ok: false, reason: '沒有可還原的上一份係數表（' + STATE[p.state === 'empty' ? 'empty' : p.state] + '）' };
+    if (expectRaw !== undefined && p.raw !== expectRaw) return { ok: false, stale: true, reason: '上一份係數表已變更，請重新載入後再操作' };
+    if (p.raw === baseRaw) return { ok: false, reason: '上一份與目前內容相同' };
+    return commitSafe(storage, baseRaw, p.sets);
+  }
 
   // 寫入完整新表：baseRaw 為讀取（或預覽）當時的原始字串（空表為 null）；本機已被改過（其他分頁）就不寫。
   // 寫入後讀回比對；不一致時嘗試還原原值。回傳 { ok, raw } 或 { ok:false, stale?, reason }
@@ -147,6 +233,12 @@
     }
     return n;
   }
+  // 無效組的名稱：去掉控制與格式字元、截到 MAX_NAME 字（超過加「…」），只供預覽列名（v1.0.5）
+  function clipName(s) {
+    if (typeof s !== 'string' || !s) return '';
+    var a = Array.from(s.replace(new RegExp(CTRL.source, 'g'), '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(^|[^\ud800-\udbff])[\udc00-\udfff]/g, '$1'));
+    return a.length > MAX_NAME ? a.slice(0, MAX_NAME).join('') + '…' : a.join('');
+  }
   // text：檔案文字（已用 UTF-8 讀取）。回傳 { err } 或 { entries:[{ ok, set?, err?, name, kind, idx }], nOk, nBad, dup }
   function parseImport(text) {
     if (typeof text !== 'string') return { err: '讀不到檔案內容' };
@@ -155,13 +247,14 @@
     var o;
     try { o = JSON.parse(text); } catch (e) { return { err: '不是材料係數表檔案（內容不是有效的 JSON）' }; }
     if (!isObj(o) || !own(o, 'v') || !own(o, 'sets')) return { err: '不是材料係數表檔案（缺少版本或係數組清單）' };
+    if (Object.keys(o).some(function (k) { return k !== 'v' && k !== 'sets'; })) return { err: '檔案含不認得的資料，整份不匯入' }; // 根層也採白名單（v1.0.5）
     if (typeof o.v !== 'number' || !Number.isInteger(o.v) || o.v < 1) return { err: '檔案版本不正確' };
     if (o.v > VER) return { err: '檔案版本 ' + o.v + ' 較新，請先更新本工具' };
     if (!Array.isArray(o.sets)) return { err: '係數組清單不是陣列' };
     if (o.sets.length > MAX_SETS) return { err: '檔案有 ' + o.sets.length + ' 組，超過上限 ' + MAX_SETS + ' 組' };
     var entries = o.sets.map(function (x, i) {
       var c = cleanSet(x);
-      return c.err ? { ok: false, err: c.err, name: c.name || '', kind: c.kind || '', idx: i } : { ok: true, set: c.set, name: c.set.name, kind: c.set.kind, idx: i };
+      return c.err ? { ok: false, err: c.err, name: clipName(c.name), kind: c.kind || '', idx: i } : { ok: true, set: c.set, name: c.set.name, kind: c.set.kind, idx: i };
     });
     // 同一份檔內同類別同名：不論欄位是否有效，同名的每一組都拒絕（避免無效的那組被略過後，另一組仍覆蓋本機）
     var cnt = new Map();
@@ -174,7 +267,8 @@
     var nOk = entries.filter(function (e) { return e.ok; }).length;
     return { entries: entries, nOk: nOk, nBad: entries.length - nOk, dup: dup };
   }
-  // 合併：同類別同名覆蓋（位置不變）、新的加在後面、本機其他保留
+  // 合併：同類別同名覆蓋（位置不變）、新的加在後面、本機其他保留。
+  // 檔案有任一組無效或重複就整批拒收（v1.0.5：不再「略過無效組、匯入其餘」）：result 為 null、allOk 為 false
   function planMerge(local, imp) {
     var res = local.slice(), at = new Map(), add = [], over = [], rej = [];
     res.forEach(function (s, i) { at.set(keyOf(s.kind, s.name), i); });
@@ -186,7 +280,21 @@
     });
     var touched = new Map(); over.forEach(function (o) { touched.set(o.old.id, 1); });
     var keep = local.filter(function (s) { return !touched.has(s.id); });
-    return { mode: 'merge', result: res, add: add, over: over, keep: keep, rej: rej, total: res.length, tooMany: res.length > MAX_SETS, needSkip: rej.length > 0 };
+    var allOk = rej.length === 0;
+    over.forEach(function (o) { o.diff = diffSet(o.old, o.set); });
+    return { mode: 'merge', result: allOk ? res : null, add: add, over: over, keep: keep, rej: rej, allOk: allOk, total: res.length, tooMany: res.length > MAX_SETS };
+  }
+  // 同名覆蓋時的逐欄差異：[{ label, from, to }]（出處與各係數欄；未填寫「未填」）
+  function diffSet(a, b) {
+    var spec = FIELDS[b.kind], out = [];
+    function show(k, x) { return x === undefined ? '未填' : spec[k].str ? (MAT.LAY[x] ? MAT.LAY[x].name : String(x)) : String(x); }
+    if ((a.src || '') !== (b.src || '')) out.push({ label: '出處', from: a.src || '未填', to: b.src || '未填' });
+    Object.keys(spec).forEach(function (k) {
+      var x = own(a.fields, k) ? a.fields[k] : undefined, y = own(b.fields, k) ? b.fields[k] : undefined;
+      if (x !== y) out.push({ label: spec[k].label, from: show(k, x), to: show(k, y) });
+    });
+    if ((a.updated || '') !== (b.updated || '')) out.push({ label: '更新日期', from: a.updated || '未填', to: b.updated || '未填' });
+    return out;
   }
   // 取代全部：整份檔必須全部有效
   function planReplace(local, imp) {
@@ -269,6 +377,7 @@
   SC.coef = {
     KEY: KEY, VER: VER, MAX_SETS: MAX_SETS, MAX_NAME: MAX_NAME, MAX_SRC: MAX_SRC, MAX_BYTES: MAX_BYTES, KINDS: KINDS, KIND_ORDER: KIND_ORDER, STATE: STATE, FIELDS: FIELDS,
     cleanSet: cleanSet, checkSets: checkSets, parseStored: parseStored, read: read, commit: commit, serialize: serialize,
+    PREV_KEY: PREV_KEY, PREV_KEYS: PREV_KEYS, dateOk: dateOk, clipName: clipName, backup: backup, commitSafe: commitSafe, readPrev: readPrev, restorePrev: restorePrev, diffSet: diffSet,
     parseImport: parseImport, planMerge: planMerge, planReplace: planReplace, exportText: exportText, fileName: fileName,
     utf8Len: utf8Len, applyTo: applyTo, snapOk: snapOk, modified: modified, annotate: annotate, statusText: statusText, DEPS: DEPS, newId: newId
   };

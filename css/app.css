@@ -224,3 +224,7 @@ details.advset[open] > summary.advsum { margin-bottom: 6px; }
 .lic .licmsg { min-height: 1.4em; font-weight: 700; }
 .lic .liclist li { margin: 4px 0; }
 .lic .linkbtn { font: inherit; font-size: .9em; color: var(--accent); background: none; border: 0; padding: 4px 8px; margin-left: 6px; text-decoration: underline; min-height: 36px; }
+/* 嵌入或已在其他分頁開啟時的說明（ui.js；v1.0.5）；不支援單一分頁鎖時的常駐提醒 */
+.framed { max-width: 36em; margin: 24px auto; padding: 0 16px; font-size: 1.05em; line-height: 1.6; }
+.framed-btn { display: block; margin: 0 auto; font: inherit; min-height: 44px; padding: 8px 20px; color: var(--accent-fg); background: var(--accent); border: 0; border-radius: 8px; }
+.tabwarn { margin: 0; padding: 6px 12px; font-size: .9em; color: var(--fg); background: var(--tol-bg); border-bottom: 1px solid var(--tol); }

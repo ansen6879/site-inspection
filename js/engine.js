@@ -119,10 +119,30 @@
   }
 
   // ---------- 01 穿樑 ----------
+  // 補強箍筋支數：0～STIR_MAX 的整數；超出視為輸入錯誤（待輸入），不據以判定合格（v1.0.5 資安審查：大數會使圖面卡住）
+  var STIR_MAX = 100;
+  function stirCountOk(x) { return isNum(x) && x >= 0 && x <= STIR_MAX && Math.floor(x) === x; }
+  // nCut 為 null（缺原箍筋間距或截斷數）時無比較門檻：已輸入支數也只列「無法判定」，不據以宣告合格（v1.0.5 複審 1）
+  function sideItem(key, label, m, nCut, basis, note) {
+    if (isNum(m) && !stirCountOk(m)) return mk({ key: key, label: label, measured: m, required: nCut, op: '≥', unit: '支', status: 'na', basis: basis,
+      tolNote: tolText(0, ''), note: '支數須為 0～' + STIR_MAX + ' 的整數，請確認輸入' });
+    if (nCut === null) return mk({ key: key, label: label, measured: m, required: null, op: '≥', unit: '支', status: 'na', basis: basis,
+      tolNote: tolText(0, ''), note: '缺原箍筋間距或被切斷箍筋數（或被切斷箍筋數不是 0～' + STIR_MAX + ' 的整數、孔徑大於箍筋間距時卻填 0），無法判定' });
+    var it = minItem(key, label, m, nCut, 0, basis, '', note);
+    it.unit = '支'; // 原為預設 cm（v1.0.5 改正顯示）
+    return it;
+  }
+  // 適用補強的梁一律列出左右支數：缺門檻或缺支數時為「無法判定」，不讓整體宣告合格（v1.0.5 複審 1 後子代理審查）
   function beamHole(i) {
     var items = [], h = i.h, phi = i.phi, ground = i.member === 'ground';
+    var figIn = { member: i.member, h: h, phi: phi, yc: i.yc, distFace: i.distFace, s: i.s, adjDist: i.adjDist, adjPhi: i.adjPhi };
+    // 尺寸須為正數：梁深、孔徑、原箍筋間距（地梁另含梁寬）填了 0 或負數時整體無法判定，不據以宣告合格（v1.0.5 複審 2 後子代理審查 N2）
+    var nonPos = [['h', '梁深'], ['phi', '孔徑'], ['s', '原箍筋間距']].concat(ground ? [['b', '梁寬']] : []).filter(function (x) { return isNum(i[x[0]]) && i[x[0]] <= 0; });
+    if (nonPos.length) return result([mk({ key: 'input', label: '輸入檢查', status: 'na', unit: '', note: nonPos.map(function (x) { return x[1]; }).join('、') + '須大於 0，請確認輸入' })], { nCutEst: null, nCut: null }, figIn);
     var nCutEst = isNum(i.s) && i.s > 0 && isNum(phi) ? Math.max(1, Math.ceil(phi / i.s)) : null;
-    var nCut = isNum(i.nCut) ? i.nCut : nCutEst;
+    // 被切斷箍筋數同樣須為 0～100 的整數；孔徑大於原箍筋間距時至少切斷 1 支，填 0 視為與輸入不符（子代理審查 N2）
+    var nCutBad = isNum(i.nCut) && (!stirCountOk(i.nCut) || (i.nCut < 1 && nCutEst !== null && phi > i.s + EPS));
+    var nCut = nCutBad ? null : isNum(i.nCut) ? i.nCut : nCutEst;
     if (!ground) {
       items.push(maxItem('dia', '孔徑（套管外徑）', phi, h / 3, 0, 'RC06 梁穿孔補強詳圖 附註2（孔須在中央 1/3 梁深內）', '', '上限 = h/3'));
       items.push(minItem('topEdge', '孔上緣距梁頂', isNum(i.yc) && isNum(phi) ? i.yc - phi / 2 : NaN, h / 3, 0, 'RC06 附註2', '', '孔上緣須低於梁頂 h/3'));
@@ -136,14 +156,15 @@
       var diagOK = i.diagBar && i.diagBar !== 'none' ? i.diagBar === i.stirBar : (i.diagBar === 'none' ? false : null);
       items.push(boolItem('diag', '斜筋號數同箍筋', diagOK, 'RC06 附註7', '斜筋 45° 配置於孔兩側，自彎折處起須有足夠伸展長度 ℓd（附註5）',
         i.diagBar === 'none' ? '未配置' : i.diagBar || '—', i.stirBar || '同箍筋'));
-      if (nCut !== null) {
-        items.push(minItem('sideL', '孔左側垂直補強箍筋支數', i.sideL, nCut, 0, 'RC06 附註8（每側支數 ≥ 被切斷箍筋數）', '', '被切斷箍筋 ' + nCut + ' 支' + (isNum(i.nCut) ? '' : '（依 φ/s 估算，可改填實際值）')));
-        items.push(minItem('sideR', '孔右側垂直補強箍筋支數', i.sideR, nCut, 0, 'RC06 附註8', ''));
+      {
+        items.push(sideItem('sideL', '孔左側垂直補強箍筋支數', i.sideL, nCut, 'RC06 附註8（每側支數 ≥ 被切斷箍筋數）', (nCut === null ? '' : '被切斷箍筋 ' + nCut + ' 支' + (isNum(i.nCut) ? '' : '（依 φ/s 估算，可改填實際值）'))));
+        items.push(sideItem('sideR', '孔右側垂直補強箍筋支數', i.sideR, nCut, 'RC06 附註8', ''));
       }
-      if (isNum(i.s) && isNum(phi)) {
+      if (isNum(i.s) && i.s <= 0 && isNum(phi)) items.push(boolItem('uBar', 'ㄇ形箍筋', null, 'RC06 附註9（孔徑大於原箍筋間距時應增設ㄇ形箍筋）', '原箍筋間距須大於 0，請確認輸入', i.uStirrup ? '已配置' : i.uStirrup === false ? '未配置' : '—', '依原箍筋間距判定')); // v1.0.5 複審 2：s ≤ 0 不據以判定
+      else if (isNum(i.s) && isNum(phi)) {
         if (phi > i.s + EPS) items.push(boolItem('uBar', 'ㄇ形箍筋', i.uStirrup === true ? true : i.uStirrup === false ? false : null, 'RC06 附註9（孔徑大於原箍筋間距時應增設ㄇ形箍筋）', '', i.uStirrup ? '已配置' : i.uStirrup === false ? '未配置' : '—', '需要'));
         else items.push(infoItem('uBar', 'ㄇ形箍筋', '孔徑未大於箍筋間距，不需加設', 'RC06 附註9'));
-      }
+      } else if (isNum(phi)) items.push(boolItem('uBar', 'ㄇ形箍筋', null, 'RC06 附註9（孔徑大於原箍筋間距時應增設ㄇ形箍筋）', '缺原箍筋間距，無法判定是否需要', i.uStirrup ? '已配置' : i.uStirrup === false ? '未配置' : '—', '依原箍筋間距判定'));
       items.push(infoItem('coverNote', '孔緣保護層', '穿孔外緣與鋼筋距離須滿足保護層需求（目視確認）', 'RC06 附註6'));
     } else {
       items.push(maxItem('dia', '孔徑（或邊長）', phi, h / 3, 0, 'RC06 地梁穿孔補強詳圖 附註6（≤ H/3）', ''));
@@ -151,18 +172,23 @@
       var need = isNum(phi) && phi >= h / 10 - EPS;
       if (isNum(phi) && !need) items.push(infoItem('reinf', '補強', '孔徑小於 H/10，可不需補強', 'RC06 地梁 附註3'));
       if (need) {
-        if (isNum(i.b) && i.b < 80) {
-          items.push(minItem('tbCount', '孔上、下補強筋根數（每側）', i.tbCount, 4, 0, 'RC06 地梁剖面 B（梁寬 < 80cm：上下各 4-D19）', ''));
+        if (!isNum(i.b)) items.push(boolItem('tb', '孔上、下補強筋', null, 'RC06 地梁剖面 B（梁寬 < 80cm：上下各 4-D19）', '缺梁寬，無法判定上下補強筋需求', '—', '依梁寬判定')); // 子代理審查 N2：原為視同 ≥ 80cm
+        else if (i.b < 80) {
+          // 根數須為 0～100 的整數，否則無法判定（v1.0.5 複審 3：4.5 根不可判合格）
+          var tbc = isNum(i.tbCount) && !stirCountOk(i.tbCount) ? mk({ key: 'tbCount', label: '孔上、下補強筋根數（每側）', measured: i.tbCount, required: 4, op: '≥', unit: '根', status: 'na', basis: 'RC06 地梁剖面 B（梁寬 < 80cm：上下各 4-D19）', tolNote: tolText(0, ''), note: '根數須為 0～' + STIR_MAX + ' 的整數，請確認輸入' })
+            : minItem('tbCount', '孔上、下補強筋根數（每側）', i.tbCount, 4, 0, 'RC06 地梁剖面 B（梁寬 < 80cm：上下各 4-D19）', '');
+          tbc.unit = '根'; // 原為預設 cm（v1.0.5 改正顯示）
+          items.push(tbc);
           items.push(boolItem('tbBar', '補強筋號數 ≥ D19', i.tbBar ? barIndex(i.tbBar) >= barIndex('D19') : null, 'RC06 地梁剖面 B', '', i.tbBar || '—', 'D19 以上'));
         } else items.push(infoItem('tb', '孔上、下補強筋', '梁寬 ≥ 80cm，補強筋依設計圖說', 'RC06 地梁剖面 B'));
-        if (nCut !== null) {
-          items.push(minItem('sideL', '孔左側補強箍筋支數', i.sideL, nCut, 0, 'RC06 地梁圖（補強箍筋量 ≥ 被截斷箍筋量 2 倍，分置孔兩側）', '', '被截斷箍筋 ' + nCut + ' 支'));
-          items.push(minItem('sideR', '孔右側補強箍筋支數', i.sideR, nCut, 0, 'RC06 地梁圖', ''));
+        {
+          items.push(sideItem('sideL', '孔左側補強箍筋支數', i.sideL, nCut, 'RC06 地梁圖（補強箍筋量 ≥ 被截斷箍筋量 2 倍，分置孔兩側）', nCut === null ? '' : '被截斷箍筋 ' + nCut + ' 支'));
+          items.push(sideItem('sideR', '孔右側補強箍筋支數', i.sideR, nCut, 'RC06 地梁圖', ''));
         }
         items.push(infoItem('anch', '補強筋錨定', '補強鋼筋須自鋼筋轉折起錨定 ℓd；未開孔部分之箍筋應直通', 'RC06 地梁 附註1、2'));
       }
     }
-    return result(items, { nCutEst: nCutEst, nCut: nCut }, { member: i.member, h: h, phi: phi, yc: i.yc, distFace: i.distFace, s: i.s, adjDist: i.adjDist, adjPhi: i.adjPhi });
+    return result(items, { nCutEst: nCutEst, nCut: nCut }, figIn);
   }
 
   // ---------- 02 搭接 ----------

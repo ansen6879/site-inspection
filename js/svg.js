@@ -28,6 +28,11 @@
     items.forEach(function (i) { if (keys.indexOf(i.key) >= 0 && order[i.status] > order[w]) w = i.status; });
     return w;
   }
+  // 穿樑補強箍筋示意支數：0～SIDE_DRAW 的整數；非數值、負數、非整數不畫
+  var SIDE_DRAW = 20;
+  function sideOk(x) { return isNum(x) && x >= 0 && Math.floor(x) === x; }
+  function sideDrawN(x) { return sideOk(x) ? Math.min(x, SIDE_DRAW) : 0; }
+  function sideOver(x) { return isNum(x) && !(sideOk(x) && x <= SIDE_DRAW); }
   function stOf(items, key) { var i = items.filter(function (x) { return x.key === key; })[0]; return i ? i.status : 'na'; }
 
   // 01 穿樑：梁立面
@@ -63,9 +68,11 @@
       b += line(cx - L, cy - L, cx + L, cy + L, 'rebar thin') + line(cx - L, cy + L, cx + L, cy - L, 'rebar thin');
     }
     if (!ground && isNum(f.s) && f.s > 0) {
-      var nL = isNum(v.sideL) ? v.sideL : 0, nR = isNum(v.sideR) ? v.sideR : 0, gap = Math.min(f.s / 2, 6) * sc;
+      // 每側最多畫 SIDE_DRAW 支示意（大數或非整數不逐支畫線，避免圖面卡住；v1.0.5）
+      var nL = sideDrawN(v.sideL), nR = sideDrawN(v.sideR), gap = Math.min(f.s / 2, 6) * sc;
       for (var k = 0; k < nL; k++) b += line(X(dist - phi / 2) - 5 * sc - k * gap, y0 + 4, X(dist - phi / 2) - 5 * sc - k * gap, y0 + bh - 4, 'rebar thin');
       for (k = 0; k < nR; k++) b += line(X(dist + phi / 2) + 5 * sc + k * gap, y0 + 4, X(dist + phi / 2) + 5 * sc + k * gap, y0 + bh - 4, 'rebar thin');
+      if (sideOver(v.sideL) || sideOver(v.sideR)) b += text(x0 + Lshow * sc, 14, '補強箍筋每側僅示意至多 ' + SIDE_DRAW + ' 支', 'lbl sm', 'end');
     }
     b += circle(X(dist), Y(yc), phi / 2 * sc, 'hole ' + stCls(hs));
     b += text(X(dist), Y(yc) + 4, 'φ' + f1(phi), 'lbl sm');
