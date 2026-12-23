@@ -7,14 +7,14 @@
  * BUILD、HASHES 與檔案內容不符時 tests/sw.test.js 會失敗。版本號仍只在使用者說「進版」時調整（version.js）。
  */
 importScripts('version.js');
-var BUILD = 'd4739f4738af';
+var BUILD = 'ad7732704ff7';
 var HASHES = {
   'index.html': 'c6154c4cbc00d4dc5487ca351fe783a04bd521454bfbd2d76ae6f4d5bfc268de',
   'version.js': '3c8a2b0eaaa5d5a120fe40ca7b2a190119f13d01e7ad11c495dc6f5a9ef934a4',
   'manifest.webmanifest': '03abf154cf68109c211c9b2e14de9faef971c8d954cf5af7e815bb9bb1f0fa31',
   'css/app.css': '2212cb05e0fa6285969d22b986fda66a5ea2d3e46dff7742e022b3f77995244f',
-  'js/data.js': 'b56e8d4421265f4efde42ae5575c3ad3d9ca6a8538a1ffe752401d29b5a10288',
-  'js/data-mep.js': '078785f26c7610c314efa600253c230da7c2cd11fd89075b8b479307a9902be9',
+  'js/data.js': '4e154366cc229511b8b9db3364f7b1ccf6387c1128f6311750566eac56b77bb8',
+  'js/data-mep.js': '97afd83f12be2305b81d4583e65b8c0679a79f72ffe69a88ea410bc8dae1304c',
   'js/engine.js': '1d4bdf01159d26ce04cbb754350cd11d7729b9a2b41277d72cde87ee13509730',
   'js/engine-mep.js': 'e33644fd0741c5a90f93d950584d45071c3ab07f962ca99bfb5dff638fe52ccf',
   'js/svg.js': '446a1d1531d4db4e40d119308bec1d6dc99bfc6abe4326430b7931d9b527b498',

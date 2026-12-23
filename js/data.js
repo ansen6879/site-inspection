@@ -10,8 +10,8 @@
   var SC = root.SC = root.SC || {};
 
   var SOURCES = {
-    code: { name: '建築物混凝土結構設計規範', edition: '112年版', checked: '2026-11-18' },
-    ref: { name: '鋼筋混凝土結構參考圖（土木技師公會）', edition: 'V4.2（115年度）', checked: '2026-11-18' }
+    code: { name: '建築物混凝土結構設計規範', edition: '112年版', checked: '2026-12-23' },
+    ref: { name: '鋼筋混凝土結構參考圖（土木技師公會）', edition: 'V4.2（115年度）', checked: '2026-12-23' }
   };
 
   // RC01 竹節鋼筋標稱尺度：db 標稱直徑(cm)、area 標稱斷面積(cm²)、w 單位質量(kg/m)
