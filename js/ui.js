@@ -397,11 +397,32 @@
     m.fields.forEach(function (f) {
       if (!f.k) return;
       var has = Object.prototype.hasOwnProperty.call(saved, f.k);
-      v[f.k] = has && saved[f.k] !== null ? saved[f.k] : has && f.t === 'num' ? NaN : defVal(f);
+      // f.strict：草稿明寫 null 的選項欄保持未選（不代入預設值，避免以錯誤的量測方式或單位判定；v1.0.6 複審 3 L-2）
+      v[f.k] = has && saved[f.k] !== null ? saved[f.k] : has && f.t === 'num' ? NaN : has && f.strict ? '' : defVal(f);
     });
-    m.fields.forEach(function (f) { if (f.t === 'num' && typeof v[f.k] !== 'number') v[f.k] = E.parseNum(v[f.k]); });
+    // 數字欄存成無法解析的非空字串（舊版或異常草稿）：保留原字串當格式錯誤的輸入，不當成空欄（v1.0.6 RR-2a）
+    var badLoad = {};
+    m.fields.forEach(function (f) { if (f.t === 'num' && typeof v[f.k] !== 'number') { var s0 = v[f.k]; v[f.k] = E.parseNum(s0); if (!isFinite(v[f.k]) && typeof s0 === 'string' && s0.trim() !== '') badLoad[f.k] = s0; } });
     // 格式錯誤的原始輸入（保留原字串與紅框；修正前不判定合格）：主欄位存 v.__bad[key]，列表存 row.__bad[col]
     v.__bad = saved.__bad && typeof saved.__bad === 'object' ? saved.__bad : {};
+    Object.keys(badLoad).forEach(function (k) { if (typeof v.__bad[k] !== 'string' || v.__bad[k] === '') v.__bad[k] = badLoad[k]; });
+    // 列表的數字格存成字串（舊版或異常草稿）：可解析的轉成數字；無法解析的非空字串保留為該列的格式錯誤輸入（紅框、不判定合格、刪列先確認；v1.0.6 複審 1 F2）
+    m.fields.forEach(function (f) {
+      if (f.t !== 'rows' || !Array.isArray(v[f.k])) return;
+      v[f.k].forEach(function (rw) {
+        if (!rw || typeof rw !== 'object' || Array.isArray(rw)) return;
+        f.cols.forEach(function (c) {
+          var s0 = rw[c.k];
+          if (c.t !== 'num' || typeof s0 !== 'string') return;
+          var x = E.parseNum(s0);
+          if (isFinite(x)) { rw[c.k] = x; return; }
+          rw[c.k] = s0.trim() === '' ? null : NaN;
+          if (s0.trim() === '') return;
+          if (!rw.__bad || typeof rw.__bad !== 'object' || Array.isArray(rw.__bad)) rw.__bad = {};
+          if (typeof rw.__bad[c.k] !== 'string' || rw.__bad[c.k] === '') rw.__bad[c.k] = s0;
+        });
+      });
+    });
     // 判定用原始輸入字串（f.raw 欄位；十進位精確比較用，計算端會核對與數值一致才採用）
     v.__raw = saved.__raw && typeof saved.__raw === 'object' && !Array.isArray(saved.__raw) ? saved.__raw : {};
     // 材料用量：帶入的係數組快照（4b，§18.4）；舊草稿沒有或形狀不對時照 4a 行為
@@ -477,6 +498,7 @@
       dirty = !ok;
       draftNote(ok ? '' : 'fail');
       if (ok && tell) toast('已儲存');
+      if (swUpd && swUpd.hold) return ok; // 確認流程中暫緩重新載入（v1.0.6 複審 2 R2-01）；流程結束後的儲存才依結果重新載入
       if (ok && swUpd && swUpd.reloadPending) location.reload(); // 新版已就緒、等輸入存好才重新載入
       return ok;
     }
@@ -555,7 +577,7 @@
             // f.icon：明確標示附圖的欄位（貼法）才畫圖示（程式產生的固定 SVG），文字標籤保留
             var b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(v[f.k] === o[0]), class: v[f.k] === o[0] ? 'on' : '' }, f.icon ? f.icon(o[0]) + '<span>' + esc(o[1]) + '</span>' : esc(o[1]));
             // 有預設值的欄位（構材、受力等）必須擇一，不可取消；其餘是非題可再按一次清除
-            b.addEventListener('click', function () { var nv = (v[f.k] === o[0] && f.def === undefined) ? '' : o[0]; if (nv === v[f.k]) return; v[f.k] = nv; changed(f.k, true); });
+            b.addEventListener('click', function () { var nv = (v[f.k] === o[0] && f.def === undefined) ? '' : o[0]; if (nv === v[f.k]) return; if (!presetKeep(f, nv, nv === '' ? '（未選）' : o[1])) return; v[f.k] = nv; changed(f.k, true); });
             ctrl.appendChild(b);
           });
         } else if (f.t === 'multi') {
@@ -584,7 +606,12 @@
           ctrl = el('select', { id: idf });
           opts.forEach(function (o) { var op = el('option', { value: o[0] }, esc(o[1])); if (String(v[f.k]) === String(o[0])) op.selected = true; ctrl.appendChild(op); });
           if (opts.length && !opts.some(function (o) { return String(o[0]) === String(v[f.k]); })) { v[f.k] = opts[0][0]; }
-          ctrl.addEventListener('change', function () { v[f.k] = (f.t === 'fc' || f.t === 'fy') ? parseFloat(ctrl.value) : ctrl.value; changed(f.k, true); });
+          ctrl.addEventListener('change', function () {
+            var nv = (f.t === 'fc' || f.t === 'fy') ? parseFloat(ctrl.value) : ctrl.value;
+            var lab = (ctrl.options[ctrl.selectedIndex] || {}).text || String(nv);
+            if (!presetKeep(f, nv, lab)) { ctrl.value = String(v[f.k]); return; } // 取消或不能另存：選項回到原值
+            v[f.k] = nv; changed(f.k, true);
+          });
         }
         row.appendChild(ctrl);
         var hint = typeof f.hint === 'function' ? f.hint(v) : f.hint; // 說明可隨選項變動（例如表 A-1 類別）
@@ -615,6 +642,51 @@
       form.appendChild(tools);
     }
 
+    // 帶入係數組前：已有不同內容的欄位（含格式錯誤的輸入）會被取代或清空時，先列出確認，並把本機已存的原文另存到備份 keep；
+    // 取消、確認期間開通收回或係數組被改、讀不到草稿或備份、另存失敗，都不帶入（v1.0.6 RR-2，比照清除量測值與帶入其他工具）
+    // 共用：c 是套用後的複本；skip 不比對的欄位（使用者正在改的選項本身）；still() 確認後再核對（例如係數組未被改）
+    // 畫面上有尚未儲存成功的輸入時先試著儲存，存不進去就不套用，避免只在畫面上的手填值被取代（v1.0.6 RR-2 複審前 L3）
+    function replaceKeep(c, what, skip, verb, still) {
+      // 流程中補存成功時不先重新載入（新版就緒）；結束後恢復，套用後的儲存成功才重新載入（v1.0.6 複審 1 F4）
+      // 不動 reloadPending（另存失敗時 lostBakSet 須看得到並改為暫緩；v1.0.6 複審 2 R2-01），另以 hold 暫緩
+      if (swUpd) swUpd.hold = true;
+      try { return replaceKeep0(c, what, skip, verb, still); } finally { if (swUpd) swUpd.hold = false; }
+    }
+    function replaceKeep0(c, what, skip, verb, still) {
+      var lost = m.fields.filter(function (f) { if (!f.k || skip.indexOf(f.k) >= 0) return false; var o = valText(m, f.k, v); return o !== '' && o !== valText(m, f.k, c); });
+      if (!lost.length) return true;
+      var g0 = draftGuard(m, draftRead(m)); // 先確認能另存，再詢問（不先問了才拒絕）
+      if (g0) { toast('未' + verb + '：「' + m.title + '」' + GUARD_MSG[g0]); return false; }
+      if (dirty && !draftSave(false)) { toast('未' + verb + '：畫面上有尚未儲存成功的輸入，請先處理上方的儲存提示'); return false; }
+      if (!window.confirm(what + '會取代下列已有的內容：\n' + lost.map(function (f) { var n = valText(m, f.k, c); return '・' + fieldLabel(m, f.k) + '：' + cut(valText(m, f.k, v)) + ' → ' + (n === '' ? '（清空）' : cut(n)); }).join('\n') + '\n原本的內容會先另存在暫存輸入備份中。確定' + verb + '？')) return false;
+      if (!canOpenM(m)) { licLost(); return false; } // 確認期間開通可能已收回
+      if (still && !still()) return false;
+      var dr = draftRead(m), g = draftGuard(m, dr);
+      if (g) { toast('未' + verb + '：「' + m.title + '」' + GUARD_MSG[g]); return false; }
+      if (dirty) { toast('未' + verb + '：畫面上有尚未儲存成功的輸入，請先處理上方的儲存提示'); return false; }
+      if (typeof dr.raw !== 'string') return true; // 本機沒有已存的內容：不必另存
+      var ks = keepSave(m.id, dr.raw);
+      if (ks) { toast('未' + verb + '：' + ks); return false; }
+      return true;
+    }
+    function coefKeep(set) {
+      var c = Object.assign({}, v); c.__bad = Object.assign({}, v.__bad);
+      SC.coef.applyTo(set, c);
+      return replaceKeep(c, '帶入「' + cut(set.name) + '」', [], '帶入', function () {
+        if (!coefOk()) { licLost(); return false; }
+        var again = coefRead(), s2 = again.sets ? again.sets.filter(function (x) { return x.id === set.id; })[0] : null;
+        if (!s2 || JSON.stringify(s2) !== JSON.stringify(set)) { toast('係數組已變更，未帶入，請重新選擇'); return false; }
+        return true;
+      });
+    }
+    // 會依選項帶入預設值的欄位（m.guard，例如水槽容量的建築物類別、洩水坡度的用途）：取代手填值前同樣先確認、另存（v1.0.6 M1、M2）
+    // 限制：複本為淺層複製（列表陣列共用），且不重現 changed() 的 estClear、touched；只對 onChange 只改主欄位值（不改列表、不依 estClear）的模組宣告 guard
+    function presetKeep(f, nv, label) {
+      if (!m.guard || m.guard.indexOf(f.k) < 0 || !m.onChange) return true;
+      var c = Object.assign({}, v); c.__bad = Object.assign({}, v.__bad); c.__raw = Object.assign({}, v.__raw);
+      c[f.k] = nv; m.onChange(c, f.k);
+      return replaceKeep(c, fieldLabel(m, f.k) + '改為「' + cut(label) + '」', [f.k], '變更');
+    }
     // 帶入係數組（4b）：只改係數白名單欄位；面積、開口、厚度不動
     function coefPick() {
       var row = el('div', { class: 'fld coefpick' });
@@ -632,9 +704,11 @@
           // 選取時重讀本機資料，用 id 取最新內容（其他分頁可能已修改或刪除）
           var now = coefRead(), id = s.value, set = now.sets ? now.sets.filter(function (x) { return x.id === id; })[0] : null;
           if (!set) { toast('這個係數組已不存在或係數表無法讀取，請重新選擇'); changed('', true); return; }
+          if (!coefKeep(set)) { s.value = ''; return; }
           v.__coef = SC.coef.applyTo(set, v);
-          toast('已帶入「' + set.name + '」');
           changed('', true);
+          // 依實際儲存結果提示（另存用掉空間時，新內容可能存不進去；v1.0.6 L4）
+          toast(dirty ? '已帶入「' + set.name + '」，但尚未儲存，請處理上方的儲存提示' : '已帶入「' + set.name + '」');
         });
         row.appendChild(s);
       }
@@ -841,7 +915,11 @@
   // 格式錯誤的輸入存在 __bad（v1.0.5 複審 9 子代理：原本漏看，帶入時被當成空欄位而不確認、不另存）
   function valText(m, k, d) {
     if (d.__bad && typeof d.__bad === 'object' && typeof d.__bad[k] === 'string' && d.__bad[k] !== '') return d.__bad[k];
-    if (d.__raw && typeof d.__raw === 'object' && typeof d.__raw[k] === 'string' && d.__raw[k] !== '') return d.__raw[k];
+    // 判定用原始輸入：只在欄位宣告 raw、且解析後等於目前數值時採用（殘留或不符的 __raw 不可遮蔽實際值；v1.0.6 複審 1 F1）
+    if (d.__raw && typeof d.__raw === 'object' && typeof d.__raw[k] === 'string' && d.__raw[k] !== '') {
+      var fr = m.fields.filter(function (ff) { return ff.k === k; })[0];
+      if (fr && fr.raw && typeof d[k] === 'number' && isFinite(d[k]) && E.parseNum(d.__raw[k]) === d[k]) return d.__raw[k];
+    }
     var x = d[k];
     if (x === undefined || x === null || x === '' || (typeof x === 'number' && !isFinite(x))) return '';
     if (Array.isArray(x)) return x.some(function (y) { return y && typeof y === 'object'; }) ? x.length + ' 列' : x.join('、'); // 列表欄位只顯示列數

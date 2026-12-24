@@ -313,6 +313,7 @@
       // 舊版草稿：「沒有資料（COP 2.0）」（none2）轉為「沒有資料」＋假設 COP 2.0，電流不變
       migrate: function (s) { if (s && s.eff === 'none2') { s.eff = 'none'; s.acop = 2; } return s; },
       // 換能效單位清空能效值、換冷房單位清空冷房能力（同一個數字換了單位意義就不同，不可沿用；Codex 審查、複審 1）
+      guard: ['eff', 'cu'], // 換單位會清空手填值：先確認、另存（v1.0.6 子代理 #1）
       onChange: function (v, k) {
         var key = k === 'eff' ? 'e' : k === 'cu' ? 'q' : '';
         if (key) { v[key] = NaN; if (v.__bad) delete v.__bad[key]; if (v.__raw) delete v.__raw[key]; }

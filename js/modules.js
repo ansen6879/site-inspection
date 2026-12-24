@@ -195,8 +195,8 @@
         { k: 'preset', t: 'sel', label: '用途', opts: D.SLOPE_PRESETS.map(function (p) { return [p.id, p.label]; }), def: 'custom' },
         { k: 'n', t: 'num', label: '規定坡度 1/n 的 n', unit: '', def: 100, hint: '例：1/100 填 100；1% = 1/100' },
         { k: 'L', t: 'num', label: '水平長度', unit: 'm', show: function (v) { return v.mode === 'forward'; } },
-        { k: 'method', t: 'seg', label: '量測方式', opts: [['tape', '版下量（樓版→管頂）'], ['tapeUp', '管下量（管底→地坪）'], ['level', '水準儀＋標尺'], ['elev', '直接輸入高程']], def: 'tape', show: function (v) { return v.mode === 'two' || v.mode === 'profile'; } },
-        { k: 'unit', t: 'seg', label: '讀數單位', opts: [['cm', 'cm'], ['mm', 'mm'], ['m', 'm']], def: 'cm', show: function (v) { return v.mode === 'two' || v.mode === 'profile'; },
+        { k: 'method', t: 'seg', strict: true, label: '量測方式', opts: [['tape', '版下量（樓版→管頂）'], ['tapeUp', '管下量（管底→地坪）'], ['level', '水準儀＋標尺'], ['elev', '直接輸入高程']], def: 'tape', show: function (v) { return v.mode === 'two' || v.mode === 'profile'; } },
+        { k: 'unit', t: 'seg', strict: true, label: '讀數單位', opts: [['cm', 'cm'], ['mm', 'mm'], ['m', 'm']], def: 'cm', show: function (v) { return v.mode === 'two' || v.mode === 'profile'; },
           hint: '版下量：自上方樓版（或水線）往下量至管頂，數字越大越低；管下量：自管底往下量至樓版（地坪），數字越大越高；水準儀：標尺讀數越大越低' },
         { t: 'h', label: '測點', show: function (v) { return v.mode !== 'forward'; } },
         { k: 'dist', t: 'num', label: 'A→B 水平距離', unit: 'm', show: function (v) { return v.mode === 'two'; } },
@@ -209,7 +209,8 @@
           cols: [{ k: 'name', t: 'text', label: '點名', w: 3 }, { k: 'x', t: 'num', label: '距落水頭 m', w: 4 }, { k: 'm', t: 'num', label: '實測高於落水頭 cm（選填）', w: 4 }],
           def: [{ name: '牆角1' }, { name: '牆角2' }, { name: '門口' }] }
       ],
-      onChange: function (v, k) { if (k === 'preset') { var p = D.SLOPE_PRESETS.filter(function (x) { return x.id === v.preset; })[0]; if (p && p.id !== 'custom') v.n = p.n; } },
+      guard: ['preset'], // 換用途會取代手填的 n：先確認、另存（v1.0.6 M2）
+      onChange: function (v, k) { if (k === 'preset') { var p = D.SLOPE_PRESETS.filter(function (x) { return x.id === v.preset; })[0]; if (p && p.id !== 'custom') { v.n = p.n; if (v.__bad) delete v.__bad.n; if (v.__raw) delete v.__raw.n; } } }, // 格式錯誤的 n 也一併取代（列入確認；v1.0.6 子代理 #5）
       run: function (v) {
         var unitCm = v.unit === 'mm' ? 0.1 : v.unit === 'm' ? 100 : 1;
         // 規定坡度與引擎共用同一套檢查（n 須為有限正數）
@@ -220,6 +221,9 @@
           return { items: [{ key: 'drop', label: '應有落差', status: okL ? 'info' : 'na', note: okL ? '坡度 1/' + v.n + '，長度 ' + v.L + ' m → 落差 ' + E.r1(fw.drop) + ' cm（' + E.r1(fw.drop * 10) + ' mm）' : '請輸入水平長度（正數）' }],
             overall: okL ? 'info' : 'na', derived: fw, fig: { pts: okL ? [{ name: '起點', x: 0, z: 0 }, { name: '終點', x: v.L * 100, z: -fw.drop }] : [], reqS: E.reqSlope(v.n), msg: okL ? '' : '請輸入正的水平長度' } };
         }
+        // 量測方式、讀數單位不是有效選項（異常草稿）：不以預設算法判定（v1.0.6 L-2；畫面上兩者都沒有選取）
+        if ((v.mode === 'two' || v.mode === 'profile') && ['tape', 'tapeUp', 'level', 'elev'].indexOf(v.method) < 0) return { items: [{ key: 'method', label: '量測方式', status: 'na', note: '請選擇量測方式' }], overall: 'na', derived: {}, fig: { msg: '請選擇量測方式' } };
+        if ((v.mode === 'two' || v.mode === 'profile') && ['cm', 'mm', 'm'].indexOf(v.unit) < 0) return { items: [{ key: 'unit', label: '讀數單位', status: 'na', note: '請選擇讀數單位' }], overall: 'na', derived: {}, fig: { msg: '請選擇讀數單位' } };
         if (v.mode === 'two') {
           // 同一站讀兩點：版下量與水準儀為「數字越大越低」；管下量與直接高程為「數字越大越高」
           var up = v.method === 'elev' || v.method === 'tapeUp';
@@ -228,7 +232,7 @@
         }
         if (v.mode === 'profile') {
           var filled = function (p, ks) { return ks.some(function (k) { return typeof p[k] === 'number'; }); }; // 換算前判斷是否有填
-          var pts = (v.pts || []).map(function (p) { return { name: p.name || '?', x: num(p.x, 100), r: num(p.r, unitCm), bs: num(p.bs, unitCm), filled: filled(p, ['x', 'r', 'bs']) }; });
+          var pts = (v.pts || []).map(function (p) { return { name: p.name || '?', x: num(p.x, 100), r: num(p.r, unitCm), bs: v.method === 'level' ? num(p.bs, unitCm) : NaN, filled: filled(p, v.method === 'level' ? ['x', 'r', 'bs'] : ['x', 'r']) }; }); // 轉點後視只在水準儀模式顯示與計入（v1.0.6 複審 2 R2-02）
           return slabFig(E.slopeProfile({ method: v.method, n: v.n, points: pts }), v);
         }
         return E.slopeFloor({ n: v.n, points: (v.fpts || []).map(function (p) { return { name: p.name || '?', x: num(p.x, 100), m: num(p.m, 1), filled: typeof p.x === 'number' || typeof p.m === 'number' }; }) });
@@ -409,6 +413,7 @@
       prep: function (v) { var o = Object.assign({}, v); o.fireproof = v.fireproof === 'yes'; o.must118 = yn(v.must118); o.bad117 = yn(v.bad117); ['dust', 'water', 'acid'].forEach(function (k) { o['perf_' + k] = yn(v['perf_' + k]); }); return o; },
       // 換探測器種類或種別時，性能確認須重新回答（不同探測器）；ui 只在值實際改變時呼叫
       onChange: function (v, k) { if (k === 'dtype' || k === 'cls') { v.perf_dust = ''; v.perf_water = ''; v.perf_acid = ''; } },
+      guard: ['dtype', 'cls'], // 換種類會清空已回答的性能確認：先確認、另存（v1.0.6 複審 1 F3）
       // 舊版草稿：以「屬第 117 條不得設置處所」是／否記錄 → 轉為環境複選（是＝其他確認妨礙，保留不合格；否＝確認無）
       migrate: function (s) {
         if (s && s.env117 === undefined && (s.bad117 === 'yes' || s.bad117 === 'no')) { s.env117 = s.bad117 === 'yes' ? ['other'] : ['none']; delete s.bad117; }

@@ -7,31 +7,31 @@
  * BUILD、HASHES 與檔案內容不符時 tests/sw.test.js 會失敗。版本號仍只在使用者說「進版」時調整（version.js）。
  */
 importScripts('version.js');
-var BUILD = 'ad7732704ff7';
+var BUILD = 'a9ab505cdd6e';
 var HASHES = {
   'index.html': 'c6154c4cbc00d4dc5487ca351fe783a04bd521454bfbd2d76ae6f4d5bfc268de',
-  'version.js': '3c8a2b0eaaa5d5a120fe40ca7b2a190119f13d01e7ad11c495dc6f5a9ef934a4',
+  'version.js': 'ab9316ca960298f1131dbfec85ac4327ea7e5d6bd367fc1e9b649ada174b2334',
   'manifest.webmanifest': '03abf154cf68109c211c9b2e14de9faef971c8d954cf5af7e815bb9bb1f0fa31',
   'css/app.css': '2212cb05e0fa6285969d22b986fda66a5ea2d3e46dff7742e022b3f77995244f',
   'js/data.js': '4e154366cc229511b8b9db3364f7b1ccf6387c1128f6311750566eac56b77bb8',
   'js/data-mep.js': '97afd83f12be2305b81d4583e65b8c0679a79f72ffe69a88ea410bc8dae1304c',
   'js/engine.js': '1d4bdf01159d26ce04cbb754350cd11d7729b9a2b41277d72cde87ee13509730',
   'js/engine-mep.js': 'e33644fd0741c5a90f93d950584d45071c3ab07f962ca99bfb5dff638fe52ccf',
-  'js/svg.js': '446a1d1531d4db4e40d119308bec1d6dc99bfc6abe4326430b7931d9b527b498',
+  'js/svg.js': '7c3d5af98d8bc29979332156c1a0d739d291f2abcbb6cd370576c4e8ffb05d56',
   'js/svg-mep.js': '3db96724704e3348c9f9df964071f164b5a628dc62d86b6e296d6b4a2b2d48ac',
-  'js/calc.js': '91344af6d7c571dcad5b1c27fbda81ae87289f063c26a151c29930e56233bad6',
+  'js/calc.js': '19e87728d5cfa46c074b2b61b09f9e94ea09e81974334ce7551ed669f6f22650',
   'js/calc-mep.js': 'd773c7aa98c9820d45f782aa34e92aaa125d11b6d40266c188a7c0bdd64b574f',
   'js/calc-civil.js': 'd386e4f7305161e3341c20450ad51cddd89c218d892fdfaf667f310550acb819',
   'js/calc-mat.js': 'ff8838330aa2100c4988af7a57ccca5235aa3c63b95780d7a371b61c96c5e6a7',
-  'js/calc-flow.js': '7a47eeaea42e63f0b50146e2d11ff385a80c164fd2efdbfc78295adf2a8cf4c3',
+  'js/calc-flow.js': 'd698ad2a5907488325d9a725ccfc2d8a105cad29d11ced49ea02c8c46a9f3f7e',
   'js/coef.js': 'c3d20b76feec7591f4a0d0ab59a925557430d5638e78b0b2a4ea5ff5ee4ccb9b',
-  'js/modules.js': '5349aee6dc1d3408ca689ff9f68a5fcd0f95ecdd60ddd36ad4ea48776b034fe2',
+  'js/modules.js': '79fe7755b27f1072cc55cf2f83b51f97586bc705c2d8cd2bf92398ccb0d43f67',
   'js/share.js': 'b09a7c1671e9b05336704adf4d57513d24cf29cd475ba482edf17ac2b2948370',
   'js/release-info.js': 'a9a04ff2d78d641661276b6e81e20e58fdaa297bb247240ce1d4021a1d38cf3b',
   'js/license-key.js': '92f261798849a059adbd84eafe01d5445ceebffe3fd18635792c5384da6fca9e',
   'js/license.js': '5005b45351c1b4d595e17cf5ca6b7edefa0c383d645f2692dfd5e5273009acab',
   'js/license-store.js': '8109dcd180c55485ffcd63fe6747bfe6612f517d325c654c223de8426cac0ac8',
-  'js/ui.js': '09a24a68fbf24768ad0edaba31b1255a70e7286f94140fd64afa8f2613eaf7d8',
+  'js/ui.js': 'e90303533e1f09947db84347f480dd19a900a6901d3a1c5d668d6208f72ec318',
   'icons/brand/at-flat-light-64.png': '2a47aec7bb05a38b9cc2b8526201c62588a5d516f74fdfc0bd373cf4dfead042',
   'icons/brand/at-flat-dark-64.png': '42e199874c67a5273df153fde94fbe8d265fa5a8f70cc75e99f0a7001bfc0ad0',
   'icons/brand/at-metal-darktile-64.png': '499fa74d4e777a2ddf3f5684cae12335baca26e79669e50edda2355963a04e88',

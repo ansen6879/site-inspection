@@ -404,7 +404,7 @@
         { k: 'none', t: 'seg', label: '屋頂水槽', opts: [['no', '有屋頂水槽'], ['yes', '無屋頂水槽']], def: 'no', hint: '加壓直送等無屋頂水槽時，合計容量以受水槽計（本工具採用之解讀，待查證）' },
         { k: 'vh', t: 'num', raw: true, label: '屋頂水槽有效容量（選填）', unit: 'm³', show: function (v) { return v.none !== 'yes'; }, hint: '不含消防用水' }
       ],
-      onChange: function (v, k) { if (k === 'cat') applyA1(v); },
+      onChange: function (v, k) { if (k === 'cat') applyA1(v); }, guard: ['cat'], // 換類別會取代手填值：先確認、另存（v1.0.6 M1）
       run: function (v) { return tank(v); }, fig: fig
     },
     {

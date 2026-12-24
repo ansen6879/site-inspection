@@ -247,7 +247,7 @@
   // 09 洩水坡度：縱斷面（垂直放大）
   function slope(r) {
     var f = r.fig, W = 640, H = 240, b = '';
-    if (!isNum(f.reqS) || f.reqS <= 0) return svg(W, 80, text(W / 2, 40, '請輸入規定坡度', 'lbl'), '洩水坡度');
+    if (!isNum(f.reqS) || f.reqS <= 0) return svg(W, 80, text(W / 2, 40, f.msg === '請選擇量測方式' || f.msg === '請選擇讀數單位' ? f.msg : '請輸入規定坡度', 'lbl'), '洩水坡度'); // 與結果列提示一致（v1.0.6 複審 3 R3-01）
     if (f.rows) { // 地坪
       var rows = f.rows.filter(function (p) { return isNum(p.x) && isNum(p.need); });
       if (!rows.length) return svg(W, 80, text(W / 2, 40, '請輸入測點距離', 'lbl'), '地坪洩水');
